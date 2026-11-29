@@ -18,6 +18,10 @@ class GroupPropertie {
         // Transform usa 0.5, Mesh Parts 0.30 (mas lugar para etiquetas)
         float valueWidth;
         bool reserveKeyBtn;   // reserva una columna a la derecha para el boton de KEYFRAME (tarjeta Transform)
+        // LOS NOMBRES A LA IZQUIERDA (PropertieBase::labelLeft): los numeros arrancan todos en la misma columna (la del
+        // nombre mas largo, hasta el 55 %) y llegan al borde derecho; los tildes, con su nombre a la izquierda y la casilla
+        // a la derecha. Sin rombo, la fila usa tambien su columna. La tarjeta Material, alineada con las filas de sus mapas
+        bool labelsLeft;
         int keyBtnCol;        // ancho de esa columna (0 si no se reserva)
         int colLabel; // donde empieza la columna de valores
         std::string name;

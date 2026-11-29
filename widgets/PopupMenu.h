@@ -75,6 +75,10 @@ class MenuItem {
         bool integer;       // el valor del slider se muestra sin decimales (con 'unidad' detras: "100%")
         std::string unit;
         bool lineUp;   // una LINEA separadora arriba de esta fila (separa dos grupos de opciones)
+        // LA MINIATURA (la textura GL de una vista previa: un pincel, una imagen). En un menu en CUADRICULA es lo de
+        // adentro de la celda; 0 = sin miniatura (va el icono en grande). thumbW/H = su proporcion (0 = cuadrada)
+        unsigned int thumb;
+        int thumbW, thumbH;
 
         MenuItem(const std::string& Text, int Id, int Icon = -1,
                  PopupMenu* Submenu = NULL, bool* Checkbox = NULL);
@@ -110,6 +114,16 @@ class PopupMenu {
         // que hace el menu al elegirse una opcion (recibe el id); si es
         // NULL la seleccion no hace nada todavia
         void (*action)(int id);
+
+        // MODO CUADRICULA (las vistas previas: los pinceles, las texturas del stencil): celdas de gridCell px de lado con
+        // la miniatura (MenuItem::thumb) y el nombre abajo, gridCols por fila (menos si no entran en la pantalla). 0 = la
+        // lista de siempre. El scroll, la rueda, el dedo, el submenu y la barra andan igual (el scroll va por filas de
+        // celdas); las flechas mueven por la cuadricula
+        int gridCols, gridCell;
+        int  GridColumns() const;                 // las columnas que de verdad se usan
+        int  GridItemAt(int mx, int my) const;    // el item de la celda en (mx, my) de pantalla, o -1
+        void GridMove(int d);                     // izquierda / derecha (-1 / +1)
+        int  Lines() const;                       // las filas de items (en cuadricula: de celdas)
 
         PopupMenu();
         ~PopupMenu();

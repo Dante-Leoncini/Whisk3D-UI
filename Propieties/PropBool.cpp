@@ -15,10 +15,13 @@ PropBool::PropBool(const std::string& Name):
 // dejaba espacio muerto). La etiqueta ocupa TODO el ancho a su izquierda (menos un gap).
 // dxCheck = cuanto correr desde el origen (colLabel) hasta el borde IZQUIERDO del checkbox.
 static int CheckBoxWidth() { return RowHeightGS + GlobalScale * 2; }
+// la columna del rombo que se deja a la derecha: siempre, salvo con el nombre a la izquierda (labelLeft) sin rombo: ahi la
+// casilla va al borde derecho y no queda un hueco vacio (la tarjeta Material: "Avanzado: shader personalizado")
+static int KeyCol(const PropBool* p) { return (!p->labelLeft || p->animProp >= 0) ? g_propKeyBtnCol : 0; }
 
 void PropBool::RenderPropertiBox(Card* propertiBox){
     if (value){
-        float dx = (float)(width - PropColLabel - propertiBox->width - bordersGS - g_propKeyBtnCol);
+        float dx = (float)(width - PropColLabel - propertiBox->width - bordersGS - KeyCol(this));
         w3dEngine::Translatef(dx, 0, 0);
         propertiBox->Render(false);
         w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
@@ -27,7 +30,7 @@ void PropBool::RenderPropertiBox(Card* propertiBox){
 
 void PropBool::RenderPropertiBoxBorder(Card* propertiBox){
     if (value){
-        float dx = (float)(width - PropColLabel - propertiBox->width - bordersGS - g_propKeyBtnCol);
+        float dx = (float)(width - PropColLabel - propertiBox->width - bordersGS - KeyCol(this));
         w3dEngine::Translatef(dx, -RowHeightGS - gapGS, 0);
         if (altered) {
             // (un override de este proyecto: el BORDE de la casilla en amarillo, se vea tildada o no)
@@ -45,7 +48,7 @@ void PropBool::RenderPropertiValue(Card* propertiBox){
         int cb = CheckBoxWidth();
         // el value-origin esta en colLabel+borderGS (NO colLabel) -> el ✔ se centra en el MISMO
         // borde izq que el box (width-PropColLabel-cb-bordersGS), corrido el borderGS del origen.
-        float dx = (float)(width - PropColLabel - cb - bordersGS - borderGS - g_propKeyBtnCol);
+        float dx = (float)(width - PropColLabel - cb - bordersGS - borderGS - KeyCol(this));
         w3dEngine::Translatef(dx, 0, 0);
         // (la tilde va SIEMPRE del color que puso el grupo: apagada es la del fondo y no se ve. Un override se marca
         //  solo con el BORDE amarillo; la tilde amarilla aparecia en una casilla apagada y parecia tildada)
@@ -57,6 +60,14 @@ void PropBool::RenderPropertiValue(Card* propertiBox){
 void PropBool::RenderPropertiLabel(Card* propertiBox){
     if (value){
         int cb = CheckBoxWidth();
+        if (labelLeft) {   // el nombre al borde izquierdo (como el de los mapas y los numeros) y la casilla a la derecha
+            const float dx = (float)(bordersGS + gapGS * 2 - PropColLabel);
+            const int wLabel = width - bordersGS - KeyCol(this) - cb - bordersGS - gapGS * 3;
+            w3dEngine::Translatef(dx, 0, 0);
+            RenderBitmapLabelLeft(name, wLabel);
+            w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
+            return;
+        }
         // la etiqueta termina (derecha-alineada) justo antes del checkbox y ocupa todo a su izquierda
         float dx = (float)(width - PropColLabel - cb - bordersGS - gapGS - g_propKeyBtnCol);
         int wLabel = width - cb - bordersGS - gapGS * 2 - g_propKeyBtnCol;

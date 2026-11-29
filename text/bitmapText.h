@@ -38,6 +38,8 @@ void RenderBitmapText(const std::string& text, textAlign align = textAlign::left
 // ("Vectores de movimi.."). RenderBitmapText alineado a la derecha corta el PRINCIPIO, que en un campo sirve (se ve
 // el final de lo que se escribe) pero en una etiqueta dejaba palabras sin sentido ("ectores de movimiento")
 void RenderBitmapLabel(const std::string& text, int maxPixels);
+// lo mismo ALINEADA A LA IZQUIERDA (las filas con el nombre a la izquierda: los mapas del material, sus numeros y tildes)
+void RenderBitmapLabelLeft(const std::string& text, int maxPixels);
 
 void RenderBitmapFloat(float value, textAlign align = textAlign::left, int maxPixels = 1920, const std::string& unit = "");
 

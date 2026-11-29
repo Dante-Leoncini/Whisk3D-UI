@@ -83,7 +83,9 @@ int PropButton::Resize(int w){
     // iba solo en la columna de valores: con una tarjeta de valores angosta el desplegable quedaba chiquito a la
     // derecha y lo elegido no se leia ni con el panel a pantalla completa
     // animable: deja la columna del rombo de keyframe a la derecha (g_propKeyBtnCol, la publica el grupo)
-    const int key = (animProp >= 0) ? g_propKeyBtnCol : 0;
+    // (las filas de los MAPAS del material, slotsExtras: siempre, asi su ultimo boton chico -la capa UV- queda en la misma
+    //  columna aunque la fila no se anime, como el Normal)
+    const int key = (animProp >= 0 || slotsExtras > 0) ? g_propKeyBtnCol : 0;
     if (withLabel && inColumn) {   // como un input: el boton en la columna de valores, del ancho de sus boxes
         colButton = PropColLabel;
         colPrefix = colButton; colExtras = w - bordersGS;
@@ -94,12 +96,18 @@ int PropButton::Resize(int w){
         if (labelChars > 0) chars = labelChars;
         colButton = chars * CharacterWidthGS + gapGS * 2 + bordersGS;
         if (colButton > w * 55 / 100) colButton = w * 55 / 100;
-        // el CUADRADITO (el color base) va pegado despues del nombre; el boton grande arranca despues de el
-        colPrefix = colButton;
-        if (prefix && prefix->visible) { prefix->Resize((int)RowHeightGS); colButton += prefix->width + gapGS; }
+        if (labelLeft && leftCol > 0) colButton = leftCol;   // (la columna de toda la tarjeta: GroupPropertie::labelsLeft)
         // los EXTRAS van a la DERECHA (sus lugares reservados), el boton grande ocupa lo del medio
         const int slots = slotsExtras > nExtras ? slotsExtras : nExtras;
         const int zone = slots > 0 ? slots * ((int)RowHeightGS + gapGS) : 0;
+        // el boton grande nunca queda mas angosto que dos renglones: con un panel angosto el nombre se achica (con "..")
+        if (prefix && prefix->visible) prefix->Resize((int)RowHeightGS);
+        const int pre = (prefix && prefix->visible) ? prefix->width + gapGS : 0;
+        const int maxCol = w - bordersGS - key - zone - pre - (int)RowHeightGS * 2;
+        if (colButton > maxCol && maxCol > bordersGS + gapGS * 2 + CharacterWidthGS * 4) colButton = maxCol;
+        // el CUADRADITO (el color base) va pegado despues del nombre; el boton grande arranca despues de el
+        colPrefix = colButton;
+        colButton += pre;
         for (int i = 0; i < nExtras; i++) if (extras[i]) extras[i]->Resize((int)RowHeightGS);
         colExtras = w - bordersGS - key - zone + gapGS;
         button->Resize(w - colButton - bordersGS - key - zone);
@@ -190,7 +198,7 @@ void PropButton::RenderPropertiLabel(Card* propertiBox){
                       // entra (panel angosto) se corta por el FINAL: "Modo de re", no "do de render"
         const GLfloat dx = (GLfloat)(bordersGS + gapGS * 2 - PropColLabel);
         w3dEngine::Translatef(dx, 0, 0);
-        RenderBitmapText(name, textAlign::left, colButton - bordersGS - gapGS * 2);
+        RenderBitmapLabelLeft(name, colPrefix - bordersGS - gapGS * 2);
         w3dEngine::Translatef(-dx, 0, 0);
     }
     w3dEngine::Translatef(0, (GLfloat)Advance(), 0);

@@ -54,8 +54,13 @@ PropFloat::PropFloat(const std::string& Name, const std::string& Unit):
     integer = false; centered = false; arrows = false; mixed = false; options = NULL; nOptions = 0;
     accelerates = false; holdDir = 0; holdCount = 0;
     field.numeric = true;
+    wideBox = NULL;
     // (unit viene del init-list: el ° de rotacion vive)
 };
+PropFloat::~PropFloat() { delete wideBox; }
+// la caja del numero y cuanto se corre desde la columna de valores (labelLeft: la suya, desde leftCol)
+static Card* BoxOf(PropFloat* p, Card* group) { return (p->labelLeft && p->wideBox) ? p->wideBox : group; }
+static float DxOf(const PropFloat* p) { return p->labelLeft ? (float)(p->leftCol - PropColLabel) : 0.0f; }
 
 // paso acelerado del izq/der cuando acelera==true: arranca en 1 (preciso) y sube DE A POCO hasta 10.
 // Misma idea que el color picker (consecutivos en la misma direccion rampan; cambio de direccion resetea).
@@ -80,21 +85,34 @@ void PropFloat::SetRange(float mn, float mx){
 
 void PropFloat::RenderPropertiBox(Card* propertiBox){
     if (value){
-        propertiBox->Render(false);
-        w3dEngine::Translatef(0, RowHeightGS + gapGS, 0);
+        const float dx = DxOf(this);
+        w3dEngine::Translatef(dx, 0, 0);
+        BoxOf(this, propertiBox)->Render(false);
+        w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
     }
 }
 
 void PropFloat::RenderPropertiBoxBorder(Card* propertiBox){
     if (value){
-        w3dEngine::Translatef(0, -RowHeightGS - gapGS, 0);
-        propertiBox->RenderBorder(false);
-        w3dEngine::Translatef(0, RowHeightGS + gapGS, 0);
+        const float dx = DxOf(this);
+        w3dEngine::Translatef(dx, -RowHeightGS - gapGS, 0);
+        BoxOf(this, propertiBox)->RenderBorder(false);
+        w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
     }
 };
 
 void PropFloat::RenderPropertiValue(Card* propertiBox){
     if (value){
+        if (labelLeft) {   // (el valor en SU caja: se corre hasta ella y sigue como una fila comun con esa caja)
+            const float dxBox = DxOf(this);
+            w3dEngine::Translatef(dxBox, 0, 0);
+            Card* own = BoxOf(this, propertiBox);
+            const bool prev = labelLeft; labelLeft = false;
+            RenderPropertiValue(own);
+            labelLeft = prev;
+            w3dEngine::Translatef(-dxBox, 0, 0);
+            return;
+        }
         int boxW = propertiBox->width - bordersGS;
         textAlign to = centered ? textAlign::center : textAlign::left;
         // EDITANDO POR TEXTO: mostrar el campo (con TODO seleccionado en accent, o con caret) en vez del valor.
@@ -134,7 +152,12 @@ void PropFloat::RenderPropertiValue(Card* propertiBox){
 
 void PropFloat::RenderPropertiLabel(Card* propertiBox){
     if (value){
-        RenderBitmapLabel(name, PropColLabel - bordersGS);
+        if (labelLeft) {   // al borde izquierdo del renglon, como el nombre de un desplegable (PropButton con label)
+            const GLfloat dx = (GLfloat)(bordersGS + gapGS * 2 - PropColLabel);
+            w3dEngine::Translatef(dx, 0, 0);
+            RenderBitmapLabelLeft(name, leftCol - bordersGS - gapGS * 3);
+            w3dEngine::Translatef(-dx, 0, 0);
+        } else RenderBitmapLabel(name, PropColLabel - bordersGS);
         w3dEngine::Translatef(0, RowHeightGS + gapGS, 0);
     }
 };
@@ -189,5 +212,12 @@ PropertyType PropFloat::GetType(){
 int PropFloat::Resize(int w){
     if (!value) return 0; // sin valor no se dibuja: no ocupa fila
     width = w;
+    if (labelLeft) {   // la caja propia: de leftCol al borde derecho (sin rombo, tambien la columna del rombo)
+        if (!wideBox) wideBox = new Card(NULL, 10, 10);
+        const int key = (animProp >= 0) ? g_propKeyBtnCol : 0;
+        int bw = w - bordersGS - leftCol - key;
+        if (bw < (int)RowHeightGS) bw = RowHeightGS;
+        wideBox->Resize(bw, RowHeightGS + GlobalScale * 2);
+    }
     return RowHeightGS + gapGS;
 }

@@ -52,6 +52,7 @@ PropertieBase::PropertieBase(const std::string& Name): name(Name){
     editing = false;
     altered = false;
     animProp = -1; animComp = 0;   // sin rombo por defecto
+    labelLeft = false; leftCol = 0;
 }
 
 PropertieBase::~PropertieBase() {}

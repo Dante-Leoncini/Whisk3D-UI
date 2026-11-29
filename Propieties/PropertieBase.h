@@ -95,6 +95,12 @@ class PropertieBase {
         // (sin valor enlazado, oculta) no tiene rombo: antes se dibujaba igual, encima de la fila de arriba
         int animProp, animComp;
         int AnimProp() { return Selectable() ? animProp : -1; }
+        // EL NOMBRE A LA IZQUIERDA (GroupPropertie::labelsLeft, la tarjeta Material): el nombre arranca en el borde izquierdo
+        // como el de un desplegable con label, el numero ocupa desde 'leftCol' hasta el borde derecho y el tilde va a la
+        // derecha. Sin rombo, la fila usa tambien la columna del rombo (no queda un hueco vacio a la derecha). Lo ponen el
+        // grupo en su Resize (leftCol: donde arrancan los numeros, el mismo en todas las filas del grupo)
+        bool labelLeft;
+        int leftCol;
         int AnimComp() { return animComp; }
 
         virtual void RenderPropertiBox(Card* propertiBox);

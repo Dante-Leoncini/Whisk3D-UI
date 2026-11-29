@@ -1,4 +1,5 @@
 #include "GroupPropertie.h"
+#include "PropButton.h"   // (labelsLeft: la columna de los desplegables con label)
 #include "w3dGraphics.h"
 
 bool GroupPropertie::NextSelect(){
@@ -79,6 +80,7 @@ GroupPropertie::GroupPropertie(const std::string& Name): name(Name), icon(-1) {
     editing = false;
     valueWidth = 0.5f;
     reserveKeyBtn = false; keyBtnCol = 0;
+    labelsLeft = false;
     colLabel = 150;
     width = 300;
     height = 300;
@@ -115,6 +117,37 @@ void GroupPropertie::Resize(int Width, int Height){
     colLabel = widthProperties - widthBox - keyBtnCol;
     PropColLabel    = colLabel;
     g_propKeyBtnCol = keyBtnCol;   // las filas con rombo (ej: un desplegable animable) se achican para dejarle lugar
+
+    // (labelsLeft) UNA SOLA COLUMNA para toda la tarjeta: donde arrancan los numeros y los botones de los desplegables
+    // (los mapas incluidos), despues del nombre mas largo de los que se ven. NUNCA MAS DEL 40 % del renglon (pedido del
+    // duenio, 2026-11-29: con el 55 % un nombre largo aplastaba los numeros y los desplegables, que es lo que se usa), y
+    // sin dejar a un mapa con su boton grande mas angosto que dos renglones: los nombres largos se recortan (con "..")
+    int leftCol = 0;
+    if (labelsLeft) {
+        int maxCol = Width * 40 / 100;
+        for (size_t i = 0; i < properties.size(); ++i) {
+            PropertieBase* p = properties[i];
+            int chars = -1;
+            if (p->GetType() == PropertyType::Float && p->Selectable()) chars = 0;
+            else if (p->GetType() == PropertyType::Button) {
+                PropButton* b = (PropButton*)p;
+                if (!b->withLabel || b->inColumn || b->hidden) continue;
+                chars = b->labelChars > 0 ? b->labelChars : 0;
+                const int slots = b->slotsExtras > b->nExtras ? b->slotsExtras : b->nExtras;
+                if (slots > 0) {
+                    const int pre = (b->prefix && b->prefix->visible) ? (b->prefix->width > 0 ? b->prefix->width : (int)RowHeightGS) + gapGS : 0;
+                    const int lim = Width - bordersGS - keyBtnCol - slots * ((int)RowHeightGS + gapGS) - pre - (int)RowHeightGS * 2;
+                    if (lim < maxCol && lim > bordersGS + gapGS * 3 + CharacterWidthGS * 4) maxCol = lim;
+                }
+            } else continue;
+            if (chars == 0)
+                for (size_t q = 0; q < p->name.size(); q++) if (((unsigned char)p->name[q] & 0xC0) != 0x80) chars++;   // (UTF-8)
+            const int c = chars * CharacterWidthGS + gapGS * 3 + bordersGS;
+            if (c > leftCol) leftCol = c;
+        }
+        if (leftCol > maxCol) leftCol = maxCol;
+    }
+    for (size_t i = 0; i < properties.size(); ++i) { properties[i]->labelLeft = labelsLeft; properties[i]->leftCol = leftCol; }
 
     rowH.assign(properties.size(), 0);
     if (open){

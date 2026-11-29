@@ -3,6 +3,7 @@
 #include "WhiskUI/widgets/PopupMenu.h"
 #include "w3dGraphics.h"
 #include "WhiskUI/draw/glesdraw.h"
+#include "objects/Textures.h"   // Textures[0]: el atlas de la UI (de vuelta despues de una miniatura)
 
 PopupMenu* OpenMenu = NULL;
 int MenuScreenW = 100000;
@@ -90,6 +91,7 @@ MenuItem::MenuItem(const std::string& Text, int Id, int Icon, PopupMenu* Submenu
     vmin = 0.0f; vmax = 1.0f;
     step = 0.0f; integer = false;
     action = NULL;
+    thumb = 0; thumbW = thumbH = 0;
 }
 
 const char* (*W3dMenuTranslate)(const char*) = NULL;
@@ -109,6 +111,7 @@ PopupMenu::PopupMenu(){
     openSubmenu = NULL;
     parent = NULL;
     action = NULL;
+    gridCols = 0; gridCell = 0;
     card = new Card(NULL, 10, 10);
     highlight = new Card(NULL, 10, RowHeightGS);
     sliderCard = new Card(NULL, 10, RowHeightGS);
@@ -179,7 +182,56 @@ MenuItem* PopupMenu::AddFloat(const std::string& text, int id, float* value,
     return it;
 }
 
+// ---- EL MODO CUADRICULA (gridCell > 0) ----
+static int GridLineH(int cell) { return cell + RowHeightGS + gapGS; }               // una fila de celdas (con el nombre)
+static int GridTopOf(const std::string& title) { return borderGS + (title.empty() ? 0 : RowHeightGS + gapGS) + gapGS; }
+int PopupMenu::GridColumns() const {
+    int c = gridCols > 0 ? gridCols : 1;
+    if (!items.empty() && c > (int)items.size()) c = (int)items.size();
+    const int step = gridCell + gapGS;
+    int maxC = (MenuScreenW - gapGS * 2 - bordersGS - gapGS) / (step > 0 ? step : 1);
+    if (maxC < 1) maxC = 1;
+    return c > maxC ? maxC : (c < 1 ? 1 : c);
+}
+int PopupMenu::Lines() const {
+    if (gridCell <= 0) return (int)items.size();
+    const int c = GridColumns();
+    return ((int)items.size() + c - 1) / c;
+}
+int PopupMenu::GridItemAt(int mx, int my) const {
+    if (gridCell <= 0) return -1;
+    const int lx = mx - x - borderGS - gapGS, ly = my - y - GridTopOf(title);
+    if (lx < 0 || ly < 0) return -1;
+    const int c = lx / (gridCell + gapGS), r = ly / GridLineH(gridCell);
+    if (c >= GridColumns() || r >= VisibleRows() || lx - c * (gridCell + gapGS) >= gridCell) return -1;
+    const int i = (scroll + r) * GridColumns() + c;
+    return (i >= 0 && i < (int)items.size()) ? i : -1;
+}
+void PopupMenu::GridMove(int d) {
+    if (items.empty()) return;
+    if (openSubmenu){ openSubmenu->Close(); openSubmenu = NULL; }
+    if (selectIndex < 0) selectIndex = 0;
+    else selectIndex = (selectIndex + d + (int)items.size()) % (int)items.size();
+    EnsureVisible();
+}
 void PopupMenu::Resize(){
+    if (gridCell > 0) {
+        const int cols = GridColumns();
+        width = bordersGS + gapGS + cols * (gridCell + gapGS);
+        const int titleW = UTF8_Length(title) * CharacterWidthGS + bordersGS + gapGS * 2;
+        if (width < titleW) width = titleW;
+        if (width > MenuScreenW - gapGS * 2) width = MenuScreenW - gapGS * 2;
+        int vis = Lines() < 1 ? 1 : Lines();
+        const int maxH = MenuScreenH - RowHeightGS;
+        while (vis > 1 && GridTopOf(title) + vis * GridLineH(gridCell) + borderGS > maxH) vis--;
+        height = GridTopOf(title) + vis * GridLineH(gridCell) + borderGS;
+        const int ms = MaxScroll();
+        if (scroll < 0) scroll = 0; if (scroll > ms) scroll = ms;
+        card->Resize(width, height);
+        highlight->Resize(gridCell, gridCell + RowHeightGS);
+        reserveRight = 0;
+        return;
+    }
     bool hasIcons = false;
     // ANCHO MINIMO ITEM POR ITEM: para cada fila = label + (si tiene) su columna derecha
     // (flecha/tilde/slider/atajo). El ancho del menu es el MAYOR de esas filas, NO
@@ -222,6 +274,7 @@ void PopupMenu::Resize(){
 
 // cuantas filas de ITEMS entran en la ventana visible (segun el alto ya clampeado)
 int PopupMenu::VisibleRows() const {
+    if (gridCell > 0) { const int v = (height - GridTopOf(title) - borderGS) / GridLineH(gridCell); return v < 1 ? 1 : v; }
     int rowH = RowHeightGS + gapGS;
     int titleH = title.empty() ? 0 : rowH;
     int v = (height - bordersGS - titleH + gapGS) / rowH;
@@ -239,7 +292,7 @@ void PopupMenu::ScrollFromY(int my) {
     const int rowH = RowHeightGS + gapGS;
     const int titleH = title.empty() ? 0 : rowH;
     const int trackTop = y + borderGS + titleH, trackH = height - bordersGS - titleH;
-    const int nItems = items.empty() ? 1 : (int)items.size();
+    const int nItems = Lines() < 1 ? 1 : Lines();
     int thumbH = trackH * VisibleRows() / nItems; if (thumbH < GlobalScale * 6) thumbH = GlobalScale * 6;
     const int range = trackH - thumbH;
     int t = my - trackTop - thumbH / 2;
@@ -248,7 +301,7 @@ void PopupMenu::ScrollFromY(int my) {
     if (scroll < 0) scroll = 0; if (scroll > ms) scroll = ms;
 }
 int PopupMenu::MaxScroll() const {
-    int m = (int)items.size() - VisibleRows();
+    int m = Lines() - VisibleRows();
     return m < 0 ? 0 : m;
 }
 void PopupMenu::Wheel(int dir){
@@ -259,8 +312,9 @@ void PopupMenu::Wheel(int dir){
 }
 void PopupMenu::EnsureVisible(){
     if (selectIndex < 0) return;
-    if (selectIndex < scroll) scroll = selectIndex;
-    else { int v = VisibleRows(); if (selectIndex >= scroll + v) scroll = selectIndex - v + 1; }
+    const int line = gridCell > 0 ? selectIndex / GridColumns() : selectIndex;   // (en cuadricula: la fila de su celda)
+    if (line < scroll) scroll = line;
+    else { int v = VisibleRows(); if (line >= scroll + v) scroll = line - v + 1; }
     int ms = MaxScroll(); if (scroll < 0) scroll = 0; if (scroll > ms) scroll = ms;
 }
 
@@ -281,7 +335,7 @@ void PopupMenu::Open(int sx, int sy, int screenW, int screenH){
     if (MaxScroll() > 0)
         for (size_t i = 0; i < items.size(); i++)
             if (items[i] && items[i]->green) {
-                int s = (int)i - VisibleRows() / 2;
+                int s = (gridCell > 0 ? (int)i / GridColumns() : (int)i) - VisibleRows() / 2;
                 const int ms = MaxScroll();
                 if (s > ms) s = ms;
                 if (s < 0) s = 0;
@@ -305,7 +359,8 @@ void PopupMenu::WidthMax(int w){
 void PopupMenu::OpenSubmenuBeside(PopupMenu* sub, int row){
     if (!sub) return;
     const int oy = title.empty() ? 0 : (RowHeightGS + gapGS);
-    const int sy = y + borderGS + oy + (row - scroll) * (RowHeightGS + gapGS);   // la fila VISIBLE
+    int sy = y + borderGS + oy + (row - scroll) * (RowHeightGS + gapGS);   // la fila VISIBLE
+    if (gridCell > 0) sy = y + GridTopOf(title) + (row / GridColumns() - scroll) * GridLineH(gridCell);   // (la de su celda)
     sub->Open(x + width - gapGS, sy, MenuScreenW, MenuScreenH);   // (mide su ancho y acomoda la altura)
     sub->parent = this;
     const int W = MenuScreenW;
@@ -346,7 +401,104 @@ bool PopupMenu::ContainsWithSubmenus(int mx, int my) const {
     return openSubmenu && openSubmenu->open && openSubmenu->ContainsWithSubmenus(mx, my);
 }
 
+static void FillRectMenu(float x0, float y0, float x1, float y1) {
+    GLfloat q[18] = { x0,y0,0,  x1,y0,0,  x1,y1,0,  x0,y0,0,  x1,y1,0,  x0,y1,0 };
+    w3dEngine::Disable(w3dEngine::Texture2D);
+    w3dEngine::DisableArray(w3dEngine::TexCoordArray);
+    w3dEngine::VertexPointer3f(0, q);
+    w3dEngine::DrawTrianglesArray(6);
+    w3dEngine::EnableArray(w3dEngine::TexCoordArray);
+    w3dEngine::Enable(w3dEngine::Texture2D);
+}
 void PopupMenu::Render(){
+    if (gridCell > 0) {
+        const float* grayC = ColorList[static_cast<int>(ColorID::gray)];
+        w3dEngine::PushMatrix();
+        w3dEngine::Translatef((GLfloat)x, (GLfloat)y, 0);
+        w3dEngine::Color4f(grayC[0], grayC[1], grayC[2], 1.0f);
+        card->RenderObject(false);
+        SetColorID(ColorID::accent, 1.0f);
+        card->RenderBorder(false);
+        if (!title.empty()) {
+            SetColorID(ColorID::white, 1.0f);
+            w3dEngine::PushMatrix();
+            w3dEngine::Translatef((GLfloat)(borderGS + gapGS), (GLfloat)borderGS, 0);
+            RenderBitmapText(title, textAlign::left, width - bordersGS - gapGS);
+            w3dEngine::PopMatrix();
+        }
+        const int cols = GridColumns(), vis = VisibleRows(), top = GridTopOf(title), cell = gridCell;
+        for (int r = 0; r < vis; r++) for (int c = 0; c < cols; c++) {
+            const int i = (scroll + r) * cols + c;
+            if (i < 0 || i >= (int)items.size()) continue;
+            const MenuItem* it = items[(size_t)i];
+            const int cx = borderGS + gapGS + c * (cell + gapGS), cy = top + r * GridLineH(cell);
+            // el fondo de la celda (resaltada: la del mouse / el teclado)
+            if (i == selectIndex) SetColorID(ColorID::headerColor, 1.0f);
+            else { const float* bg = ColorList[static_cast<int>(ColorID::background)]; w3dEngine::Color4f(bg[0], bg[1], bg[2], 1.0f); }
+            FillRectMenu((float)cx, (float)cy, (float)(cx + cell), (float)(cy + cell));
+            if (it->thumb) {   // la miniatura con su proporcion, centrada en el cuadrado
+                int w = cell, h = cell;
+                if (it->thumbW > 0 && it->thumbH > 0 && it->thumbW != it->thumbH) {
+                    if (it->thumbW > it->thumbH) h = cell * it->thumbH / it->thumbW; else w = cell * it->thumbW / it->thumbH;
+                }
+                const int x0 = cx + (cell - w) / 2, y0 = cy + (cell - h) / 2;
+                GLshort v[8] = { (GLshort)x0, (GLshort)y0, (GLshort)(x0 + w), (GLshort)y0,
+                                 (GLshort)x0, (GLshort)(y0 + h), (GLshort)(x0 + w), (GLshort)(y0 + h) };
+                static const GLfloat uv[8] = { 0, 0, 1, 0, 0, 1, 1, 1 };
+                w3dEngine::BindTexture(it->thumb);
+                w3dEngine::Color4f(1, 1, 1, 1);
+                W3dDrawStrip4(v, uv);
+                w3dEngine::BindTexture(Textures[0]->iID);   // (de vuelta al atlas de la UI)
+            } else if (it->icon >= 0) {   // sin miniatura: el icono en grande
+                SetColorID(it->green ? ColorID::accent : ColorID::grayUI, 1.0f);
+                const int k = cell / (IconSizeGS > 0 ? IconSizeGS : 1), sz = IconSizeGS * (k > 2 ? k - 1 : 1);
+                w3dEngine::PushMatrix();
+                w3dEngine::Translatef((GLfloat)(cx + (cell - sz) / 2), (GLfloat)(cy + (cell - sz) / 2), 0);
+                if (sz != IconSizeGS) w3dEngine::Scalef((GLfloat)sz / (GLfloat)IconSizeGS, (GLfloat)sz / (GLfloat)IconSizeGS, 1.0f);
+                W3dDrawStrip4(IconMesh, IconsUV[(size_t)it->icon]->uvs);
+                w3dEngine::PopMatrix();
+            }
+            // la ELEGIDA (verde): un borde; una con submenu: la flechita abajo a la derecha
+            if (it->green) {
+                SetColorID(ColorID::accent, 1.0f);
+                const float g = (float)(2 * GlobalScale);
+                FillRectMenu((float)cx, (float)cy, (float)(cx + cell), (float)cy + g);
+                FillRectMenu((float)cx, (float)(cy + cell) - g, (float)(cx + cell), (float)(cy + cell));
+                FillRectMenu((float)cx, (float)cy, (float)cx + g, (float)(cy + cell));
+                FillRectMenu((float)(cx + cell) - g, (float)cy, (float)(cx + cell), (float)(cy + cell));
+            }
+            if (it->submenu) {
+                SetColorID(ColorID::white, 1.0f);
+                w3dEngine::PushMatrix();
+                w3dEngine::Translatef((GLfloat)(cx + cell - IconSizeGS), (GLfloat)(cy + cell - IconSizeGS), 0);
+                W3dDrawStrip4(IconMesh, IconsUV[static_cast<size_t>(IconType::arrowRight)]->uvs);
+                w3dEngine::PopMatrix();
+            }
+            // el NOMBRE debajo, centrado (cortado al ancho de la celda)
+            if (it->green) SetColorID(ColorID::accent, 1.0f);
+            else if (i == selectIndex) SetColorID(ColorID::white, 1.0f);
+            else SetColorID(ColorID::grayUI, 1.0f);
+            w3dEngine::PushMatrix();
+            w3dEngine::Translatef((GLfloat)cx, (GLfloat)(cy + cell + GlobalScale), 0);
+            RenderBitmapText(it->text, textAlign::center, cell);
+            w3dEngine::PopMatrix();
+        }
+        w3dEngine::PopMatrix();
+        if (MaxScroll() > 0) {   // la BARRA de scroll (como la de la lista)
+            const int trackTop = top, trackH = height - top - borderGS;
+            int thumbH = trackH * vis / (Lines() > 0 ? Lines() : 1); if (thumbH < GlobalScale * 6) thumbH = GlobalScale * 6;
+            const int ms = MaxScroll(), thumbY = trackTop + scroll * (trackH - thumbH) / ms;
+            const bool grabbed = (g_scrollDragMenu == this);
+            const int sbW = GlobalScale * ((sbHover || grabbed) ? 5 : 2), sbX = width - borderGS - sbW;
+            SetColorID(grabbed ? ColorID::accent : (sbHover ? ColorID::white : ColorID::grayUI), 1.0f);
+            w3dEngine::PushMatrix();
+            w3dEngine::Translatef((GLfloat)x, (GLfloat)y, 0);
+            FillRectMenu((float)sbX, (float)thumbY, (float)(sbX + sbW), (float)(thumbY + thumbH));
+            w3dEngine::PopMatrix();
+        }
+        if (openSubmenu && openSubmenu->open) openSubmenu->Render();
+        return;
+    }
     bool hasIcons = false;
     bool hasSub = false;
     bool hasCheck = false;
@@ -433,7 +585,15 @@ void PopupMenu::Render(){
         }
         w3dEngine::PushMatrix();
         w3dEngine::Translatef((GLfloat)gapGS, 0, 0);
-        if (items[i]->icon >= 0){
+        if (items[i]->thumb){   // (una lista tambien puede llevar miniaturas: chiquitas, en el lugar del icono)
+            const int s = IconSizeGS;
+            GLshort v[8] = { 0, 0, (GLshort)s, 0, 0, (GLshort)s, (GLshort)s, (GLshort)s };
+            static const GLfloat uvT[8] = { 0, 0, 1, 0, 0, 1, 1, 1 };
+            w3dEngine::BindTexture(items[i]->thumb);
+            w3dEngine::Color4f(1, 1, 1, 1);
+            W3dDrawStrip4(v, uvT);
+            w3dEngine::BindTexture(Textures[0]->iID);
+        } else if (items[i]->icon >= 0){
             // 1 px MAS ABAJO (exacto, no escalado): asi queda centrado en vertical con el texto de la fila
             w3dEngine::PushMatrix();
             w3dEngine::Translatef(0, 1.0f, 0);
@@ -601,6 +761,11 @@ bool PopupMenu::MouseMove(int mx, int my){
         // sobre la BARRA DE SCROLL: se marca (no resalta ninguna opcion)
         sbHover = InBarScroll(mx, my);
         if (sbHover) return true;
+        if (gridCell > 0) {
+            const int gi = GridItemAt(mx, my);
+            if (gi >= 0 && gi != selectIndex) { selectIndex = gi; SyncSubmenu(); }
+            return true;
+        }
         int oy = title.empty() ? 0 : (RowHeightGS + gapGS);
         int row = scroll + (my - y - borderGS - oy) / (RowHeightGS + gapGS); // + scroll: fila absoluta
         if (row < 0) row = 0;
@@ -654,8 +819,12 @@ int PopupMenu::Click(int mx, int my){
     }
     // la BARRA DE SCROLL: el agarre salta a donde se apreto y queda agarrado (arrastrar lo sigue moviendo)
     if (InBarScroll(mx, my)) { ScrollFromY(my); g_scrollDragMenu = this; sbHover = true; return -1; }
-    int oy = title.empty() ? 0 : (RowHeightGS + gapGS);
-    int row = scroll + (my - y - borderGS - oy) / (RowHeightGS + gapGS); // + scroll: fila absoluta
+    int row;
+    if (gridCell > 0) { row = GridItemAt(mx, my); if (row < 0) return -1; }   // (la celda)
+    else {
+        int oy = title.empty() ? 0 : (RowHeightGS + gapGS);
+        row = scroll + (my - y - borderGS - oy) / (RowHeightGS + gapGS); // + scroll: fila absoluta
+    }
     if (row < 0 || row >= (int)items.size()) return -1;
     selectIndex = row;
     // SLIDER: click en la barra setea el valor segun la X (no cierra el menu)
@@ -734,6 +903,13 @@ void PopupMenu::button_down(){
     // las flechas SOLO mueven el resaltado; el submenu NO se auto-abre (se abre
     // con derecha/enter/ok via OpenSubmenuCurrent). Si habia uno abierto, se cierra.
     if (openSubmenu){ openSubmenu->Close(); openSubmenu = NULL; }
+    if (gridCell > 0 && !items.empty()) {   // (cuadricula: la celda de abajo)
+        const int c = GridColumns();
+        selectIndex = selectIndex < 0 ? 0 : selectIndex + c;
+        if (selectIndex >= (int)items.size()) selectIndex = selectIndex % c < (int)items.size() ? selectIndex % c : 0;
+        EnsureVisible();
+        return;
+    }
     selectIndex++;
     if (selectIndex >= (int)items.size()) selectIndex = 0;
     EnsureVisible(); // scroll para que el resaltado quede a la vista (menus largos)
@@ -741,6 +917,13 @@ void PopupMenu::button_down(){
 
 void PopupMenu::button_up(){
     if (openSubmenu){ openSubmenu->Close(); openSubmenu = NULL; }
+    if (gridCell > 0 && !items.empty()) {   // (cuadricula: la celda de arriba)
+        const int c = GridColumns();
+        selectIndex = selectIndex < 0 ? 0 : selectIndex - c;
+        if (selectIndex < 0) { const int last = (int)items.size() - 1; selectIndex = (last / c) * c + (selectIndex + c); if (selectIndex > last) selectIndex = last; }
+        EnsureVisible();
+        return;
+    }
     selectIndex--;
     if (selectIndex < 0) selectIndex = (int)items.size() - 1;
     EnsureVisible();

@@ -19,6 +19,17 @@ void RenderBitmapLabel(const std::string& text, int maxPixels){
     RenderBitmapText(text.substr(0, j) + "..", textAlign::right, maxPixels);
 }
 
+void RenderBitmapLabelLeft(const std::string& text, int maxPixels){
+    const int cw = CharacterWidthGS;
+    const int maxChars = (cw > 0) ? maxPixels / cw : 0;
+    int total = 0;
+    for (size_t i = 0; i < text.size(); ) { UTF8_Char(text.c_str(), i); total++; }
+    if (maxChars < 4 || total <= maxChars) { RenderBitmapText(text, textAlign::left, maxPixels); return; }
+    size_t j = 0;
+    for (int k = 0; k < maxChars - 2; k++) UTF8_Char(text.c_str(), j);
+    RenderBitmapText(text.substr(0, j) + "..", textAlign::left, maxPixels);
+}
+
 void RenderBitmapText(const std::string& text, textAlign align, int maxPixels){
     if (!WhiskFont) return;
 

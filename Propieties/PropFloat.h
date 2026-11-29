@@ -9,6 +9,11 @@
 class PropFloat : public PropertieBase {
     public:
         PropFloat(const std::string& Name, const std::string& Unit = "");
+        ~PropFloat();
+        // (labelLeft) la caja PROPIA del numero: arranca en leftCol y llega al borde derecho (o a la columna del rombo si
+        // es animable). Las demas filas usan la caja del grupo, en la columna de valores
+        Card* wideBox;
+        int ValueCol(int colLabel) const { return labelLeft ? leftCol : colLabel; }   // donde arranca la caja
 
         float* value;
         TextField field;            // edicion por texto: al hacer click/OK se enfoca con TODO seleccionado (tipear
