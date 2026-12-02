@@ -23,7 +23,7 @@ void PropBool::RenderPropertiBox(Card* propertiBox){
     if (value){
         float dx = (float)(width - PropColLabel - propertiBox->width - bordersGS - KeyCol(this));
         w3dEngine::Translatef(dx, 0, 0);
-        propertiBox->Render(false);
+        DrawCheckboxBox(propertiBox, *value);
         w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
     }
 }
@@ -50,9 +50,7 @@ void PropBool::RenderPropertiValue(Card* propertiBox){
         // borde izq que el box (width-PropColLabel-cb-bordersGS), corrido el borderGS del origen.
         float dx = (float)(width - PropColLabel - cb - bordersGS - borderGS - KeyCol(this));
         w3dEngine::Translatef(dx, 0, 0);
-        // (la tilde va SIEMPRE del color que puso el grupo: apagada es la del fondo y no se ve. Un override se marca
-        //  solo con el BORDE amarillo; la tilde amarilla aparecia en una casilla apagada y parecia tildada)
-        RenderBitmapText(unicodeCheck, textAlign::center, cb);
+        if (*value) RenderBitmapText(unicodeCheck, textAlign::center, cb);
         w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
     }
 }
@@ -77,13 +75,17 @@ void PropBool::RenderPropertiLabel(Card* propertiBox){
     }
 };
 
+void PropBool::Set(bool v) {
+    if (!value) return;
+    if (onBeforeChange && *value != v) onBeforeChange(this);
+    *value = v;
+    if (onChange) onChange();
+}
+
 bool PropBool::EditPropertie(){
-    if (value){
-        *value = !*value;
-        if (onChange) onChange(); // ej: redo-panel -> Regenerar con/sin smooth
-    }
+    if (value) Set(!*value);
     return false;
-};
+}
 
 PropertyType PropBool::GetType(){
     return PropertyType::Bool;

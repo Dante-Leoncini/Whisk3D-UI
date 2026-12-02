@@ -112,9 +112,12 @@ class PropListMeshParts : public PropList {
         bool showEmpty;           // se dibuja aunque no tenga nada (las capas de textura: sus 3 renglones)
         bool hidden;              // no se dibuja ni ocupa lugar (las capas de textura con el material por defecto)
         int RowsHeight() const;   // los renglones que mide la caja
-        // TRES BOTONES A LA DERECHA de la caja, a lo alto (subir / bajar / opciones de la fila elegida)
-        bool buttonsSide; Button* sideBtn[3];
+        // Tres botones al costado de la caja: subir, bajar y opciones.
+        bool buttonsSide, sideButtonsLeft; Button* sideBtn[3];
+        void SetStackActions(void (*up)(), void (*down)(), void (*remove)(), bool left = false);
         int SideWidth() const;     // lo que ocupa esa columna (0 sin botones)
+        int RowsXOffset() const;
+        int SideButtonX(int buttonWidth) const;
         bool SideEnabled(int k) const;   // se puede usar ahora (subir: no es la primera; bajar: no es la ultima)
         void FitWindow(); // mantiene la seleccion a la vista
         // segun 'modo' lee la lista correcta (la MISMA lista para parts/uvmaps/colors):

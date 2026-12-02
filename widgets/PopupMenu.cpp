@@ -412,12 +412,11 @@ static void FillRectMenu(float x0, float y0, float x1, float y1) {
 }
 void PopupMenu::Render(){
     if (gridCell > 0) {
-        const float* grayC = ColorList[static_cast<int>(ColorID::gray)];
         w3dEngine::PushMatrix();
         w3dEngine::Translatef((GLfloat)x, (GLfloat)y, 0);
-        w3dEngine::Color4f(grayC[0], grayC[1], grayC[2], 1.0f);
+        SetColorID(ColorID::dropdownBackground);
         card->RenderObject(false);
-        SetColorID(ColorID::accent, 1.0f);
+        SetColorID(ColorID::controlFocus);
         card->RenderBorder(false);
         if (!title.empty()) {
             SetColorID(ColorID::white, 1.0f);
@@ -433,7 +432,9 @@ void PopupMenu::Render(){
             const MenuItem* it = items[(size_t)i];
             const int cx = borderGS + gapGS + c * (cell + gapGS), cy = top + r * GridLineH(cell);
             // el fondo de la celda (resaltada: la del mouse / el teclado)
-            if (i == selectIndex) SetColorID(ColorID::headerColor, 1.0f);
+            // (resaltada la del mouse, y la del grupo que tiene su submenu abierto: se abre con click y queda abierto)
+            const bool subOpen = openSubmenu && openSubmenu->open && items[(size_t)i]->submenu == openSubmenu;
+            if (i == selectIndex || subOpen) SetColorID(ColorID::headerColor, 1.0f);
             else { const float* bg = ColorList[static_cast<int>(ColorID::background)]; w3dEngine::Color4f(bg[0], bg[1], bg[2], 1.0f); }
             FillRectMenu((float)cx, (float)cy, (float)(cx + cell), (float)(cy + cell));
             if (it->thumb) {   // la miniatura con su proporcion, centrada en el cuadrado
@@ -450,7 +451,7 @@ void PopupMenu::Render(){
                 W3dDrawStrip4(v, uv);
                 w3dEngine::BindTexture(Textures[0]->iID);   // (de vuelta al atlas de la UI)
             } else if (it->icon >= 0) {   // sin miniatura: el icono en grande
-                SetColorID(it->green ? ColorID::accent : ColorID::grayUI, 1.0f);
+                SetColorID(it->green ? ColorID::controlFocus : ColorID::grayUI, 1.0f);
                 const int k = cell / (IconSizeGS > 0 ? IconSizeGS : 1), sz = IconSizeGS * (k > 2 ? k - 1 : 1);
                 w3dEngine::PushMatrix();
                 w3dEngine::Translatef((GLfloat)(cx + (cell - sz) / 2), (GLfloat)(cy + (cell - sz) / 2), 0);
@@ -475,7 +476,7 @@ void PopupMenu::Render(){
                 w3dEngine::PopMatrix();
             }
             // el NOMBRE debajo, centrado (cortado al ancho de la celda)
-            if (it->green) SetColorID(ColorID::accent, 1.0f);
+            if (it->green) SetColorID(ColorID::controlFocus, 1.0f);
             else if (i == selectIndex) SetColorID(ColorID::white, 1.0f);
             else SetColorID(ColorID::grayUI, 1.0f);
             w3dEngine::PushMatrix();
@@ -508,16 +509,15 @@ void PopupMenu::Render(){
         if (items[i]->checkbox) hasCheck = true;
     }
 
-    const float* gray = ColorList[static_cast<int>(ColorID::gray)];
     const float* background = ColorList[static_cast<int>(ColorID::background)];
 
     w3dEngine::PushMatrix();
     w3dEngine::Translatef((GLfloat)x, (GLfloat)y, 0);
 
     // fondo: tarjeta con BORDE VERDE (el menu activo es el foco)
-    w3dEngine::Color4f(gray[0], gray[1], gray[2], 1.0f);
+    SetColorID(ColorID::dropdownBackground);
     card->RenderObject(false);
-    SetColorID(ColorID::accent, 1.0f);
+    SetColorID(ColorID::controlFocus);
     card->RenderBorder(false);
 
     w3dEngine::Translatef((GLfloat)borderGS, (GLfloat)borderGS, 0);
@@ -576,8 +576,8 @@ void PopupMenu::Render(){
             // se ve al 50% transparente (mismo color de texto, media opacidad)
             SetColorID(ColorID::grayUI, 0.5f);
         } else if (items[i]->green){
-            // opcion ACTIVA (ej: el modo de pivot actual): icono + texto en VERDE
-            SetColorID(ColorID::accent, 1.0f);
+            // opcion ACTIVA (ej: el modo de pivot actual)
+            SetColorID(ColorID::controlFocus);
         } else if (highlighted){
             SetColorID(ColorID::white, 1.0f);
         } else {
@@ -762,8 +762,11 @@ bool PopupMenu::MouseMove(int mx, int my){
         sbHover = InBarScroll(mx, my);
         if (sbHover) return true;
         if (gridCell > 0) {
+            // EN CUADRICULA el hover SOLO resalta: el submenu se abre con un CLICK (pedido del duenio, 2026-11-29). Un grupo
+            // de la izquierda abre su submenu a la derecha del menu, y para llegar habia que pasar por encima de las otras
+            // celdas: cada una abria el suyo y no habia forma de usarlo con el mouse. Asi el abierto queda hasta otro click
             const int gi = GridItemAt(mx, my);
-            if (gi >= 0 && gi != selectIndex) { selectIndex = gi; SyncSubmenu(); }
+            if (gi >= 0 && gi != selectIndex) selectIndex = gi;
             return true;
         }
         int oy = title.empty() ? 0 : (RowHeightGS + gapGS);

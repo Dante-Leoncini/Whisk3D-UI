@@ -169,9 +169,9 @@ void Card::RenderBorderTab() {
 // ---------------------------------------------------------------------------
 int CheckboxSide(){ return RowHeightGS; }
 const float* CheckboxBoxColor(bool on){
-    return ColorList[static_cast<int>(on ? ColorID::grayUI : ColorID::background)];
+    return ColorList[static_cast<int>(on ? ColorID::checkboxOn : ColorID::checkboxOff)];
 }
-const float* CheckboxCheckColor(){ return ColorList[static_cast<int>(ColorID::background)]; }
+const float* CheckboxCheckColor(){ return ColorList[ColorID::checkboxMark]; }
 const char*  CheckboxCheck(){ return "\xE2\x9C\x94"; }
 
 void DrawSampleColor(int side, const float* rgba){
@@ -181,13 +181,21 @@ void DrawSampleColor(int side, const float* rgba){
     w3dEngine::Color4f(rgba[0], rgba[1], rgba[2], 1.0f);
     box->RenderObject(false);
 }
+void DrawCheckboxBox(Card* box, bool on) {
+    const float* c = CheckboxBoxColor(on);
+    w3dEngine::Color4f(c[0], c[1], c[2], 1.0f);
+    box->RenderObject(false);
+    if (!on) {
+        SetColorID(ColorID::grayLine);
+        box->RenderBorder(false);
+    }
+}
+
 void DrawCheckbox(int side, bool on){
     static Card* box = NULL;
     if (!box) box = new Card(NULL, side, side);
     box->Resize(side, side);
-    const float* c = CheckboxBoxColor(on);
-    w3dEngine::Color4f(c[0], c[1], c[2], 1.0f);
-    box->RenderObject(false);
+    DrawCheckboxBox(box, on);
     if (on){
         const float* t = CheckboxCheckColor();
         w3dEngine::Color4f(t[0], t[1], t[2], 1.0f);

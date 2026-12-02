@@ -23,7 +23,7 @@ extern GLshort IconLineMesh[8];
 extern int IconSize;
 extern int IconSizeGS;
 
-const size_t ICON_TOTAL = 117; // (constexpr es C++11)
+const size_t ICON_TOTAL = 118; // (constexpr es C++11)
 
 // dialecto C++03 compartido
 struct IconType {
@@ -144,7 +144,8 @@ struct IconType {
         users,                  // dos personas: los USUARIOS de un recurso (la tarjeta Recurso: cuantos lo usan, seleccionarlos)
         close,                  // una X: CANCELAR / cerrar (el horneado de la luz mientras calcula)
         mouse,                  // un MOUSE: que se elige con el click / el dedo / el lapiz (el timeline: curva, keyframe o ambos)
-        eyedropper              // el CUENTAGOTAS: tomar un color de lo que se ve (el selector de color)
+        eyedropper,             // el CUENTAGOTAS: tomar un color de lo que se ve (el selector de color)
+        particles
     };
     Enum v;
     IconType(Enum e) : v(e) {}
@@ -170,6 +171,7 @@ extern std::vector<IconUV*> IconsUV;
 
 // nombre estable de cada icono (el archivo atlas/icons/<nombre>.png del skin)
 const char* IconName(int i);
+void ParticleIconPixels(unsigned char* rgba);  // RGBA 10 x 10
 // el INVERSO: indice del icono que se llama asi, -1 si no existe. Lo usa el codigo que elige
 // el icono por NOMBRE en vez de por enum (ej: el falloff, que ya nombra su arte en su tabla).
 int IconIndex(const char* name);

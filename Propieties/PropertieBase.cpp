@@ -47,6 +47,7 @@ void W3dRenderDiamondKey(int state){
 }
 
 PropertieBase::PropertieBase(const std::string& Name): name(Name){
+    onBeforeChange = NULL;
     // C++03: defaults (name viene del init-list; "?" era solo el default)
     width = 300;
     editing = false;

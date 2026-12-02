@@ -37,7 +37,7 @@ void CalcCardUV(int texW, int texH);
 //  EL CHECKBOX del editor. UN solo lugar decide tamaño y colores, asi el del panel de propiedades y el de los
 //  menus no pueden divergir. Un tilde suelto (lo que hacian los menus) no se lee como checkbox: sin la tilde no
 //  se distingue de un boton comun.
-//  Es una Card (bordes redondeados) rellena: ON = grayUI con el tilde en color de fondo; OFF = fondo, sin tilde.
+//  La casilla marcada tiene relleno y tilde. La apagada tiene relleno neutro y borde.
 // ============================================================================
 int CheckboxSide();                     // lado del cuadrado (alto de renglon)
 const float* CheckboxBoxColor(bool on);// relleno de la caja
@@ -65,5 +65,7 @@ class Card : public Object2D {
         void RenderObjectTab();
         void RenderBorderTab();
 };
+
+void DrawCheckboxBox(Card* box, bool on);
 
 #endif

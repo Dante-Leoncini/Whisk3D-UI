@@ -1,5 +1,6 @@
 #include "GroupPropertie.h"
 #include "PropButton.h"   // (labelsLeft: la columna de los desplegables con label)
+#include "PropText.h"
 #include "w3dGraphics.h"
 
 bool GroupPropertie::NextSelect(){
@@ -232,25 +233,22 @@ void GroupPropertie::RenderPropertiBox(){
     for (size_t i = 0; i < properties.size(); y += RowAdvance(i), ++i){
         if (RowOutside(i, y)) { w3dEngine::Translatef(0, (GLfloat)rowH[i], 0); continue; }
         Card* cardToUse = propertiBox;
+        PropertieBase* prop = properties[i];
+        const PropertyType type = prop->GetType();
+        const bool input = type == PropertyType::Float || type == PropertyType::Text;
 
-        if (properties[i]->GetType() == PropertyType::Bool){
+        if (type == PropertyType::Bool){
             cardToUse = checkBox;
-            // el relleno sale de CheckboxBoxColor (card.h), el MISMO que usan los menus: un solo lugar decide
-            // como se ve un checkbox encendido/apagado en todo el editor
-            bool on = (static_cast<PropBool*>(properties[i])->value && *static_cast<PropBool*>(properties[i])->value);
-            if (on){
-                const float* c = CheckboxBoxColor(true);
-                w3dEngine::Color4f(c[0], c[1], c[2], 1.0f);
-            }
         }
-        else if (properties[i]->GetType() == PropertyType::Color){
+        else if (type == PropertyType::Color){
             cardToUse = checkBox; // swatch CUADRADO (mismo tamaño que el checkbox), pegado a la derecha
-            static_cast<PropColor*>(properties[i])->SetGlColor();
+            static_cast<PropColor*>(prop)->SetGlColor();
         }
+        else if (input) SetColorID(ColorID::inputBackground);
 
-        properties[i]->RenderPropertiBox(cardToUse);
+        prop->RenderPropertiBox(cardToUse);
 
-        if (cardToUse == checkBox){
+        if (cardToUse == checkBox || input){
             SetColorID(ColorID::background, 1.0f);
         }
 
@@ -284,8 +282,10 @@ void GroupPropertie::RenderPropertiBox(){
 
         //dibujado del borde (NO en el valor si el foco esta en el KEYFRAME de esta fila: estamos en el rombo)
         if (selectIndex == i && g_kfFocusProp != (void*)properties[i]){
-            if (editing || properties[i]->editing){
-                SetColorID(ColorID::accent, 1.0f);
+            const bool textFocused = type == PropertyType::Text &&
+                                     g_activeTextField == &static_cast<PropText*>(prop)->field;
+            if (editing || prop->editing || textFocused){
+                SetColorID(input ? ColorID::controlFocus : ColorID::accent, 1.0f);
             }
             else {
                 SetColorID(ColorID::white, 1.0f);
@@ -303,9 +303,8 @@ void GroupPropertie::RenderPropertiValue(){
     int y = RowsTop();
     for (size_t i = 0; i < properties.size(); y += RowAdvance(i), ++i){
         if (RowOutside(i, y)) { w3dEngine::Translatef(0, (GLfloat)rowH[i], 0); continue; }
-        //si es checkbox
         if (properties[i]->GetType() == PropertyType::Bool){
-            SetColorID(ColorID::background, 1.0f);
+            SetColorID(ColorID::checkboxMark, 1.0f);
         }
         else if (selectIndex == i && g_kfFocusProp != (void*)properties[i]){
             // con el foco en el KEYFRAME de esta fila NO se blanquea el numero (estamos en el rombo, no editando)

@@ -76,6 +76,8 @@ class PropertieBase {
         virtual PropertyType GetType();
 
         bool editing;
+        // Para filas que guardan el estado anterior al cambiar un número o una casilla.
+        void (*onBeforeChange)(PropertieBase*);
         // ALTERADO: el valor no es el ORIGINAL (un objeto que genera un proxy o una instancia, cambiado en ESTE proyecto: un
         // override). El numero y la casilla se ven en AMARILLO. Lo pone Properties en cada cuadro
         bool altered;

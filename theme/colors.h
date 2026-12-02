@@ -27,6 +27,13 @@ struct ColorID {
         blackTransparent,
         grayUI,
         grayLine, // gris medio (0x494949) para lineas del timeline
+        timelineRuler,
+        checkboxOff,
+        checkboxOn,
+        checkboxMark,
+        inputBackground,
+        dropdownBackground,
+        controlFocus,
         Count
     };
     Enum v;
@@ -44,5 +51,6 @@ void SetColorID(ColorID id, float a = 1.0f);
 // Carga la paleta de la UI desde un skin.start ("nombre r g b a" por linea; ignora
 // los nombres que no reconoce). Devuelve false si no pudo abrir el archivo.
 bool loadColorsW3d(const char* aPath);
+void SetMissingControlColors(const bool* loaded);
 
 #endif // COLORS_H

@@ -59,14 +59,15 @@ void Button::Resize(int maxW){
 }
 
 void Button::Render(){
-    const float* gray = ColorList[static_cast<int>(ColorID::gray)];
+    const float* surface = ColorList[editField ? ColorID::inputBackground :
+                                     dropdown ? ColorID::dropdownBackground : ColorID::gray];
     const float* white = ColorList[static_cast<int>(ColorID::white)];
     const float* background = ColorList[static_cast<int>(ColorID::background)];
 
     w3dEngine::PushMatrix();
     // interior: el mismo solido que las tarjetas (hover: mas claro). 'tinte'
     // permite un boton de color (p.ej. la accion verde) con el mismo estilo.
-    const float* base = tint ? tint : gray;
+    const float* base = tint ? tint : surface;
     // 'alpha' viene del contenedor: 1.0 en los paneles (nada cambia) y el barAlpha de
     // la barra en el viewport 3D, donde el fondo deja ver la escena y los botones
     // quedaban opacos encima. El icono ya se dibujaba con blend habilitado: lo opaco
@@ -82,9 +83,9 @@ void Button::Render(){
     card->RenderObject(false);
     // borde oscuro (hover: blanco): es lo que lo hace notar como boton.
     // borderColor fuerza el color (p.ej. = fondo para un boton "desactivado").
-    const float* accent = ColorList[static_cast<int>(ColorID::accent)];
+    const float* focus = ColorList[ColorID::controlFocus];
     if (borderColor)      w3dEngine::Color4f(borderColor[0], borderColor[1], borderColor[2], a);
-    else if (focusMenu)   w3dEngine::Color4f(accent[0], accent[1], accent[2], a); // menu enfocado
+    else if (focusMenu)   w3dEngine::Color4f(focus[0], focus[1], focus[2], a); // menu enfocado
     else if (hover)      w3dEngine::Color4f(white[0], white[1], white[2], a);
     else                 w3dEngine::Color4f(background[0], background[1], background[2], a);
     card->RenderBorder(false);
@@ -132,7 +133,7 @@ void Button::Render(){
     // caret opcional: reservar el lugar de la flechita de la derecha
     if (caretMenu && !editField) available -= IconSizeGS + gapGS;
     const float* tc = textColor ? textColor
-        : (focusMenu ? ColorList[static_cast<int>(ColorID::accent)]
+        : (focusMenu ? focus
         : (hover ? white : ColorList[static_cast<int>(ColorID::grayUI)]));
     w3dEngine::Color4f(tc[0], tc[1], tc[2], 1.0f);
     if (icon >= 0) {

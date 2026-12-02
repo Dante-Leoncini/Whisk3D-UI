@@ -69,7 +69,7 @@ PropListMeshParts::PropListMeshParts(const std::string& Name):
     rowButton = new Button("", -1, false);
     rowRow = -1; rowDestination = -1;
     heightFixed = false; minRows = 0; showEmpty = false; hidden = false; heightPx = 0; handleState = 0; sbState = 0; hoverRow = -1;
-    buttonsSide = false;
+    buttonsSide = false; sideButtonsLeft = false;
     sideBtn[0] = new Button("", (int)IconType::arrow, false); sideBtn[0]->iconFlip = 2;   // subir (la flecha, dada vuelta)
     sideBtn[1] = new Button("", (int)IconType::arrow, false);                             // bajar
     sideBtn[2] = new Button("", (int)IconType::list, false);                              // opciones
@@ -126,7 +126,16 @@ int PropListMeshParts::RowsHeight() const {
     if (!heightFixed && minRows == 0) { const int n = ListCount(); if (n < f) f = n; }
     return f < 1 ? 1 : f;
 }
+void PropListMeshParts::SetStackActions(void (*up)(), void (*down)(), void (*remove)(), bool left) {
+    buttonsSide = true;
+    sideButtonsLeft = left;
+    minRows = 3;
+    opUpload = up; opLower = down; opDelete = remove;
+}
+
 int PropListMeshParts::SideWidth() const { return buttonsSide ? RowHeightGS + GlobalScale * 4 + gapGS : 0; }
+int PropListMeshParts::RowsXOffset() const { return sideButtonsLeft ? SideWidth() : 0; }
+int PropListMeshParts::SideButtonX(int buttonWidth) const { return sideButtonsLeft ? 0 : width + SideWidth() - buttonWidth; }
 void PropListMeshParts::AddExtra(const char* text, void (*action)(), int icon, bool onlyEdit) {
     if (nExtras >= 4) return;
     extras[nExtras].text = text; extras[nExtras].action = action; extras[nExtras].icon = icon; extras[nExtras].onlyEdit = onlyEdit;
@@ -253,7 +262,7 @@ void PropListMeshParts::FitWindow(){
 
 void PropListMeshParts::RenderPropertiBox(Card* propertiBox){
     if (hidden || (ListCount() == 0 && !showEmpty)) return; // lista vacia: no ocupa fila ni se dibuja (ver Resize)
-    w3dEngine::Translatef((GLfloat)-PropColLabel, 0, 0);
+    w3dEngine::Translatef((GLfloat)(-PropColLabel + RowsXOffset()), 0, 0);
     listBox->Render(false);
     // EL ASA: abajo de la caja, DOS RAYAS finas (la agarradera), un poco mas cortas que la caja, del gris de las lineas de
     // los menus; con el puntero encima, blancas; agarradas, verdes. Arrastrarla (mouse o dedo) agranda o achica la lista
@@ -274,14 +283,14 @@ void PropListMeshParts::RenderPropertiBox(Card* propertiBox){
         }
         SetColorID(ColorID::background, 1.0f);
     }
-    w3dEngine::Translatef((GLfloat)PropColLabel, listBox->height + gapGS + Handle(), 0);
+    w3dEngine::Translatef((GLfloat)(PropColLabel - RowsXOffset()), listBox->height + gapGS + Handle(), 0);
 }
 
 void PropListMeshParts::RenderPropertiBoxBorder(Card* propertiBox){
     if (hidden || (ListCount() == 0 && !showEmpty)) return;
-    w3dEngine::Translatef((GLfloat)-PropColLabel, -listBox->height - gapGS - Handle(), 0);
+    w3dEngine::Translatef((GLfloat)(-PropColLabel + RowsXOffset()), -listBox->height - gapGS - Handle(), 0);
     listBox->RenderBorder(false);
-    w3dEngine::Translatef((GLfloat)PropColLabel, listBox->height + gapGS + Handle(), 0);
+    w3dEngine::Translatef((GLfloat)(PropColLabel - RowsXOffset()), listBox->height + gapGS + Handle(), 0);
 };
 
 void PropListMeshParts::RenderPropertiValue(Card* propertiBox){
@@ -296,10 +305,8 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
         int n = ListCount();
         const int height = RowsHeight();
         int visible = n < height ? n : height;
-        // LOS TRES BOTONES de la derecha (subir, bajar, opciones), a lo alto de la caja
+        // Los tres botones quedan alineados con el borde superior de la caja.
         if (buttonsSide) {
-            const int colW = SideWidth() - gapGS;
-            int free = listBox->height;
             // APAGADO (no hay a donde mover): el fondo y el borde, oscuros como el fondo del panel; el icono en un gris que
             // se llega a ver. Apagado no se resalta con el puntero
             static const float kOffIcon[4] = { 0.36f, 0.36f, 0.36f, 1.0f };
@@ -311,15 +318,11 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 sideBtn[k]->textColor   = on ? NULL : kOffIcon;
                 if (!on) sideBtn[k]->hover = false;
             }
-            for (int k = 0; k < 3; k++) { sideBtn[k]->Resize(colW); free -= sideBtn[k]->height; }
-            (void)free;
             const int sep = gapGS;          // (un gap fijo: agrandar la lista no los separa)
             int yb = -GlobalScale;          // (arriba de todo, a la altura del borde de la caja)
             for (int k = 0; k < 3; k++) {
                 w3dEngine::PushMatrix();
-                // (pegados al borde derecho de la tarjeta, como los demas botones: el origen de este pase esta un gap a
-                //  la izquierda de la caja)
-                w3dEngine::Translatef((GLfloat)(-PropColLabel + gapGS + width + SideWidth() - sideBtn[k]->width), (GLfloat)yb, 0);
+                w3dEngine::Translatef((GLfloat)(-PropColLabel + gapGS + SideButtonX(sideBtn[k]->width)), (GLfloat)yb, 0);
                 sideBtn[k]->Render();
                 w3dEngine::PopMatrix();
                 yb += sideBtn[k]->height + sep;
@@ -330,7 +333,7 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
         //  partes. Borrar y cambiar estan en el menu de la fila -click derecho, el boton de opciones- y en los botones)
         const bool trash = false, arrow = false;
         const int wTrash = 0;
-        w3dEngine::Translatef((GLfloat)(-PropColLabel + gapGS + gapGS), borderGS, 0);
+        w3dEngine::Translatef((GLfloat)(-PropColLabel + gapGS + gapGS + RowsXOffset()), borderGS, 0);
 
         // mini barra de scroll cuando hay mas filas que la ventana
         // (como las barras de los paneles: con el puntero encima, mas ancha y blanca; agarrada, verde)
@@ -530,6 +533,12 @@ void PropListMeshParts::button_down(){
 
 int PropListMeshParts::Resize(int w){
     width = w - bordersGS - SideWidth();
+    if (buttonsSide) {
+        const int buttonWidth = SideWidth() - gapGS;
+        const int buttonHeight = RowHeightGS + GlobalScale * 2;
+        for (int k = 0; k < 3; ++k)
+            if (sideBtn[k]->width != buttonWidth || sideBtn[k]->height != buttonHeight) sideBtn[k]->Resize(buttonWidth);
+    }
     // LISTA VACIA (ej: modificadores sin ninguno): NO ocupa fila (0) y no se dibuja -> queda solo el boton "Add",
     // sin el recuadro aplastado y vacio que parecia un error. Igual que un PropText 'oculto'.
     if (hidden || (ListCount() == 0 && !showEmpty)){ listBox->Resize(w - bordersGS, 0); return 0; }

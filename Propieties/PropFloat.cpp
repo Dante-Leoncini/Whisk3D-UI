@@ -75,7 +75,10 @@ void PropFloat::Set(float v){
         if (v < minVal) v = minVal;
         if (v > maxVal) v = maxVal;
     }
-    if (value) *value = v;
+    if (value) {
+        if (onBeforeChange && *value != v) onBeforeChange(this);
+        *value = v;
+    }
     if (onChange) onChange(); // ej: rotacion -> reconstruye el quaternion
 };
 

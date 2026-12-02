@@ -18,6 +18,7 @@ class PropBool : public PropertieBase {
         PropertyType GetType() W3D_OVERRIDE;
 
         bool EditPropertie() W3D_OVERRIDE;
+        void Set(bool v);
 
         void RenderPropertiBox(Card* propertiBox) W3D_OVERRIDE;
         void RenderPropertiBoxBorder(Card* propertiBox) W3D_OVERRIDE;
