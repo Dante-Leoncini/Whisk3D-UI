@@ -89,7 +89,7 @@ class PropListMeshParts : public PropList {
                                    // cambiar lo que tiene (las capas de material: elegir otro material)
         int minItems;              // con esta cantidad (o menos) no se borra: el tacho no esta (mesh parts: 1)
         struct Extra { const char* text; void (*action)(); int icon; bool onlyEdit; };
-        Extra extras[4]; int nExtras;   // opciones de mas para el menu (Asignar / Seleccionar...; onlyEdit: en Edicion)
+        Extra extras[5]; int nExtras;   // opciones de mas para el menu (Asignar / Seleccionar...; onlyEdit: en Edicion)
         void AddExtra(const char* text, void (*action)(), int icon, bool onlyEdit);
         bool WithTrash() const;    // las filas llevan el tacho
         bool Reordenable() const;  // se puede arrastrar una fila

@@ -180,8 +180,8 @@ static bool CursorOn() { return ((w3dGetTicks() / kBlinkMs) & 1u) == 0u; }
 
 // DONDE SE DIBUJO EL CAMPO ENFOCADO, en la pantalla (pixeles de la ventana, Y para abajo, como el mouse): el texto
 // empieza en x0 y cada letra mide cw; la caja que se puede tocar va de (rx0, ry0) a (rx1, ry1); vis = las letras que se ven
-struct GeomField { const TextField* f; float x0, cw, rx0, ry0, rx1, ry1; int vis; };
-static GeomField gGeomField = { NULL, 0, 1, 0, 0, 0, 0, 0 };
+struct GeomField { const TextField* f; float x0, cw, rx0, ry0, rx1, ry1; int first, vis; };
+static GeomField gGeomField = { NULL, 0, 1, 0, 0, 0, 0, 0, 0 };
 static bool gDraggingField = false;
 // un punto del origen actual (la modelview y la proyeccion de la UI, el viewport de su panel) -> la pantalla
 static void ToScreen(const float* M, const int* vp, float lx, float ly, float& sx, float& sy) {
@@ -190,7 +190,7 @@ static void ToScreen(const float* M, const int* vp, float lx, float ly, float& s
     sx = (float)vp[0] + (cx / w + 1.0f) * 0.5f * (float)vp[2];
     sy = (float)W3dScreenHeight - ((float)vp[1] + (cy / w + 1.0f) * 0.5f * (float)vp[3]);
 }
-static void AnnotateGeometry(const TextField& f, int x0, int vis, int cw, int align, int maxPixels) {
+static void AnnotateGeometry(const TextField& f, int x0, int first, int vis, int cw, int align, int maxPixels) {
     float mv[16], pr[16], M[16];
     w3dEngine::GetMatrix(w3dEngine::ModelView, mv); w3dEngine::GetMatrix(w3dEngine::Projection, pr);
     for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++) {
@@ -206,7 +206,8 @@ static void AnnotateGeometry(const TextField& f, int x0, int vis, int cw, int al
     ToScreen(M, vp, bx1 + (float)cw, (float)lh * 1.5f, bx, by);
     ToScreen(M, vp, (float)x0, 0.0f, tx, ty);
     ToScreen(M, vp, (float)(x0 + cw), 0.0f, ux, uy);
-    gGeomField.f = &f; gGeomField.x0 = tx; gGeomField.cw = (ux - tx) != 0.0f ? (ux - tx) : 1.0f; gGeomField.vis = vis;
+    gGeomField.f = &f; gGeomField.x0 = tx; gGeomField.cw = (ux - tx) != 0.0f ? (ux - tx) : 1.0f;
+    gGeomField.first = first; gGeomField.vis = vis;
     gGeomField.rx0 = ax < bx ? ax : bx; gGeomField.rx1 = ax < bx ? bx : ax;
     gGeomField.ry0 = ay < by ? ay : by; gGeomField.ry1 = ay < by ? by : ay;
 }
@@ -225,40 +226,57 @@ void RenderTextField(const TextField& f, bool focus, int align, int maxPixels) {
     if (maxChars <= 0) return;
     const int total = CharsUTF8(f.text, f.text.size());
     const int vis = total > maxChars ? maxChars : total;
+    const int caret = CharsUTF8(f.text, f.caret < 0 ? 0 : (size_t)f.caret);
+    int first = 0;
+    if (vis < total) {
+        if (f.selectAll) first = to == textAlign::right ? total - vis : 0;
+        else {
+            first = gGeomField.f == &f ? gGeomField.first : 0;
+            if (first > total - vis) first = total - vis;
+            if (caret < first) first = caret;
+            if (caret > first + vis) first = caret - vis;
+        }
+    }
+    const int start = LetterByte(f.text, first);
+    const int end = LetterByte(f.text, first + vis);
+    const std::string visible = f.text.substr((size_t)start, (size_t)(end - start));
     int x0 = 0;
     if (to == textAlign::right)       x0 = -vis * cw;
     else if (to == textAlign::center) x0 = (maxPixels - vis * cw) / 2;
     const int g = GlobalScale > 0 ? GlobalScale : 1;
-    if (&f == g_activeTextField) AnnotateGeometry(f, x0, vis, cw, align, maxPixels);
+    if (&f == g_activeTextField) AnnotateGeometry(f, x0, first, vis, cw, align, maxPixels);
     if (f.selectAll && total > 0) {
         // el FONDO de la seleccion atras del texto (y el texto en blanco encima, que se lea)
         w3dEngine::Color4fv(ColorList[static_cast<int>(ColorID::accentDark)]);
         RectField(x0 - g, -g, vis * cw + 2 * g, LetterHeightGS + 2 * g);
         w3dEngine::Color4fv(ColorList[static_cast<int>(ColorID::white)]);
-        RenderBitmapText(f.text, to, maxPixels);
+        RenderBitmapText(visible, to, maxPixels);
         return;
     }
-    RenderBitmapText(f.text, to, maxPixels);
+    RenderBitmapText(visible, to, maxPixels);
     // UNA PARTE seleccionada (Shift + flechas, arrastrar el mouse): su fondo y esas letras en blanco encima
     if (f.HasSelection()) {
         int a, b; f.Selection(a, b);
-        int ca = CharsUTF8(f.text, (size_t)a), cb = CharsUTF8(f.text, (size_t)b);
-        if (ca > vis) ca = vis; if (cb > vis) cb = vis;
+        int ca = CharsUTF8(f.text, (size_t)a) - first, cb = CharsUTF8(f.text, (size_t)b) - first;
+        if (ca < 0) ca = 0;
+        if (cb > vis) cb = vis;
         if (cb > ca) {
             w3dEngine::Color4fv(ColorList[static_cast<int>(ColorID::accentDark)]);
             RectField(x0 + ca * cw, -g, (cb - ca) * cw, LetterHeightGS + 2 * g);
             w3dEngine::Color4fv(ColorList[static_cast<int>(ColorID::white)]);
-            const int ba = LetterByte(f.text, ca), bb = LetterByte(f.text, cb);
+            const int ba = LetterByte(visible, ca), bb = LetterByte(visible, cb);
             w3dEngine::PushMatrix();
             w3dEngine::Translatef((float)(x0 + ca * cw), 0.0f, 0.0f);
-            RenderBitmapText(f.text.substr((size_t)ba, (size_t)(bb - ba)), textAlign(textAlign::left), (cb - ca) * cw + cw);
+            RenderBitmapText(visible.substr((size_t)ba, (size_t)(bb - ba)), textAlign(textAlign::left), (cb - ca) * cw);
             w3dEngine::PopMatrix();
         }
     }
     if (!CursorOn()) return;
-    int c = CharsUTF8(f.text, f.caret < 0 ? 0 : (size_t)f.caret);
-    if (c > vis) c = vis;
-    RectField(x0 + c * cw - (c > 0 ? g / 2 : 0), -g, g, LetterHeightGS + 2 * g);   // el palito (del color del texto)
+    const int c = caret - first;
+    int caretX = x0 + c * cw - (c > 0 ? g / 2 : 0);
+    const int right = to == textAlign::right ? 0 : maxPixels;
+    if (caretX + g > right) caretX = right - g;
+    RectField(caretX, -g, g, LetterHeightGS + 2 * g);
 }
 
 // ---- EL MOUSE sobre el campo enfocado (ver TextField.h) ----
@@ -272,7 +290,7 @@ static int PositionIn(int mx) {
     float n = ((float)mx - gGeomField.x0) / gGeomField.cw;
     int letter = (int)(n + 0.5f);
     if (letter < 0) letter = 0; if (letter > gGeomField.vis) letter = gGeomField.vis;
-    return LetterByte(f->text, letter);
+    return LetterByte(f->text, gGeomField.first + letter);
 }
 bool TextFieldMouseDown(int mx, int my, bool shift, bool isDouble) {
     if (!TextFieldPointInActive(mx, my)) return false;

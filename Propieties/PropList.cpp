@@ -1,6 +1,8 @@
 #include "PropList.h"
 #include "w3dGraphics.h"
 #include "objects/Armature.h"                 // modo 5: clips de animacion del esqueleto
+#include "edit/MeshParts.h"
+#include <cstdio>
 #include "animation/SkeletalAnimation.h"      // SkeletalAnimation (name de cada clip)
 #include "animation/VertexAnimation.h"        // modo 7: animaciones del objeto + hooks
 #include "animation/Armature2DAnimation.h"    // modo 10: Arm2DSetActive (cambiar de rig 2D recarga el rango)
@@ -137,7 +139,7 @@ int PropListMeshParts::SideWidth() const { return buttonsSide ? RowHeightGS + Gl
 int PropListMeshParts::RowsXOffset() const { return sideButtonsLeft ? SideWidth() : 0; }
 int PropListMeshParts::SideButtonX(int buttonWidth) const { return sideButtonsLeft ? 0 : width + SideWidth() - buttonWidth; }
 void PropListMeshParts::AddExtra(const char* text, void (*action)(), int icon, bool onlyEdit) {
-    if (nExtras >= 4) return;
+    if (nExtras >= (int)(sizeof extras / sizeof extras[0])) return;
     extras[nExtras].text = text; extras[nExtras].action = action; extras[nExtras].icon = icon; extras[nExtras].onlyEdit = onlyEdit;
     nExtras++;
 }
@@ -305,6 +307,16 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
         int n = ListCount();
         const int height = RowsHeight();
         int visible = n < height ? n : height;
+        static std::vector<int> partFaces;
+        static unsigned countedMesh = 0, countedGeometry = 0;
+        static size_t countedLocalFaces = 0;
+        if (mode == 0 && mesh && (countedMesh != mesh->serial || countedGeometry != mesh->skinGeomVersion ||
+                                 countedLocalFaces != mesh->faces3d.size() || partFaces.size() != (size_t)n)) {
+            W3dMeshPartFaceCounts(mesh, partFaces);
+            countedMesh = mesh->serial;
+            countedGeometry = mesh->skinGeomVersion;
+            countedLocalFaces = mesh->faces3d.size();
+        }
         // Los tres botones quedan alineados con el borde superior de la caja.
         if (buttonsSide) {
             // APAGADO (no hay a donde mover): el fondo y el borde, oscuros como el fondo del panel; el icono en un gris que
@@ -458,8 +470,20 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 rowButton->Render();
                 w3dEngine::PopMatrix();
                 SetColorID(selectIndex == i ? ColorID::accent : ColorID::grayUI, 1.0f);
-            } else
-            RenderBitmapText(ListName(i), textAlign::left, width -bordersGS - wTrash);
+            } else if (mode == 0 && mesh && i < (int)partFaces.size()) {
+                const int faces = partFaces[i];
+                char count[24] = "-";
+                if (faces >= 0) snprintf(count, sizeof count, "%d", faces);
+                const int right = width - bordersGS - gapGS * (n > visible ? 4 : 2);
+                const int countWidth = (int)std::char_traits<char>::length(count) * CharacterWidthGS;
+                if (!faces) w3dEngine::Color4f(1.0f, 0.28f, 0.30f, 1.0f);
+                RenderBitmapText(ListName(i), textAlign::left, std::max(0, right - countWidth - gapGS));
+                w3dEngine::PushMatrix();
+                w3dEngine::Translatef((GLfloat)right, 0, 0);
+                RenderBitmapText(count, textAlign::right, countWidth);
+                w3dEngine::PopMatrix();
+                SetColorID(ColorID::grayUI, 1.0f);
+            } else RenderBitmapText(ListName(i), textAlign::left, width - bordersGS - wTrash);
             // EL TACHO de la fila (borrarla), a la derecha; y la linea de donde cae una fila que se arrastra
             if ((trash || arrow) && !(rowRow == i && rowButton && rowButton->editField)) {
                 const int xT = width - (int)IconSizeGS - gapGS * 4 - (n > visible ? GlobalScale * 4 : 0);
