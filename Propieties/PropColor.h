@@ -21,6 +21,8 @@ class PropColor : public PropertieBase {
         Object* palObj;
         // (el rombo de un color, animProp = AnimColor, keyea las 3 curvas RGB juntas)
         void SetGlColor();
+        void (*onLiveColor)(bool finished);
+        void (*onCommit)();  // optional owner commit for a color edited through a draft
 
         PropertyType GetType() W3D_OVERRIDE;
         // fila de PALETA del editor 2D: el indice de la entrada (-1 = fila normal).

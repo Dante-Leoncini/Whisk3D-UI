@@ -4,6 +4,8 @@
 PropColor::PropColor(const std::string& Name):
     PropertieBase(Name){
     value = NULL;
+    onCommit = NULL;
+    onLiveColor = NULL;
     palRef = NULL; palObj = NULL;  // sin contexto de paleta (el bind del editor lo setea)
 };
 

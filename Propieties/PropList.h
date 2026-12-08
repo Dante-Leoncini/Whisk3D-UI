@@ -91,7 +91,8 @@ class PropListMeshParts : public PropList {
         struct Extra { const char* text; void (*action)(); int icon; bool onlyEdit; };
         Extra extras[5]; int nExtras;   // opciones de mas para el menu (Asignar / Seleccionar...; onlyEdit: en Edicion)
         void AddExtra(const char* text, void (*action)(), int icon, bool onlyEdit);
-        bool WithTrash() const;    // las filas llevan el tacho
+        virtual bool WithTrash() const;    // las filas llevan el tacho
+        virtual const char* DeleteLabel() const { return "Delete"; }
         bool Reordenable() const;  // se puede arrastrar una fila
         Button* rowButton;         // el campo de RENOMBRAR en linea (se dibuja en la fila rowRow mientras edita)
         int rowRow;
@@ -121,9 +122,9 @@ class PropListMeshParts : public PropList {
         bool SideEnabled(int k) const;   // se puede usar ahora (subir: no es la primera; bajar: no es la ultima)
         void FitWindow(); // mantiene la seleccion a la vista
         // segun 'modo' lee la lista correcta (la MISMA lista para parts/uvmaps/colors):
-        int         ListCount() const;     // cantidad de items
-        std::string ListName(int i) const; // nombre del item i
-        void        ListSelect(int i);     // setea el ACTIVO (selectIndex + activo de la malla) + re-bake
+        virtual int         ListCount() const;     // cantidad de items
+        virtual std::string ListName(int i) const; // nombre del item i
+        virtual void        ListSelect(int i);     // setea el ACTIVO (selectIndex + activo de la malla) + re-bake
 
         void button_up() W3D_OVERRIDE;
         void button_down() W3D_OVERRIDE;

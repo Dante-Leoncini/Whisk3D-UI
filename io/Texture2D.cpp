@@ -12,7 +12,7 @@
 
 namespace gfx = w3dEngine;
 
-struct Tex2DEntry { unsigned id; int w, h; bool borrowed; };
+struct Tex2DEntry { unsigned id; int w, h; bool borrowed; unsigned generation; };
 static std::map<std::string, Tex2DEntry> gTextures;
 
 // Purga las entradas PRESTADAS del cache 3D (ver Tex3DByPath): al cerrar/abrir
@@ -56,6 +56,15 @@ static bool Path2DEquals(std::string x, std::string y) {
     if (x.empty() || y.size() <= x.size()) return false;
     return y.compare(y.size() - x.size(), x.size(), x) == 0
            && y[y.size() - x.size() - 1] == '/';
+}
+
+void Texture2DInvalidate(const std::string& path) {
+    std::map<std::string, Tex2DEntry>::iterator it = gTextures.begin();
+    while (it != gTextures.end()) {
+        if (!Path2DEquals(it->first, path)) { ++it; continue; }
+        if (!it->second.borrowed && it->second.id) gfx::DeleteTexture(it->second.id);
+        gTextures.erase(it++);
+    }
 }
 
 static const Texture* Tex3DByPath(const std::string& path) {
@@ -107,8 +116,15 @@ unsigned Texture2DGet(const std::string& path, int* w, int* h) {
         return t ? t->iID : 0;
     }
     std::map<std::string, Tex2DEntry>::iterator it = gTextures.find(path);
+    if (it != gTextures.end() && it->second.borrowed && it->second.generation != g_w3dTexturesGen) {
+        const Texture* current = Tex3DByPath(path);
+        if (!current || current->iID != it->second.id) {
+            gTextures.erase(it);
+            it = gTextures.end();
+        } else it->second.generation = g_w3dTexturesGen;
+    }
     if (it == gTextures.end()) {
-        Tex2DEntry e; e.id = 0; e.w = 0; e.h = 0; e.borrowed = false;
+        Tex2DEntry e; e.id = 0; e.w = 0; e.h = 0; e.borrowed = false; e.generation = g_w3dTexturesGen;
         // PRIMERO el cache 3D: la misma ruta ya subida por un material (el
         // atlas unico) se comparte -- ni decode ni segunda copia en GL.
         const Texture* t3 = Tex3DByPath(path);
@@ -119,7 +135,8 @@ unsigned Texture2DGet(const std::string& path, int* w, int* h) {
             // mips promediaban los slice9 chicos (un 5x5 mostraba el color mezclado); ademas
             // asi el filtrado por elemento (TexFilter) manda de verdad.
             unsigned char* rgba = NULL;
-            if (gfx::DecodeImage(Texture2DDecodablePath(path).c_str(), &rgba, &e.w, &e.h) && rgba) {
+            if (gfx::TextureDerivedLoader) e.id = gfx::TextureDerivedLoader(path.c_str(), &e.w, &e.h);
+            if (!e.id && gfx::DecodeImage(Texture2DDecodablePath(path).c_str(), &rgba, &e.w, &e.h) && rgba) {
                 // forcePOT=true: en el N95 una textura NPOT se rechaza y el billboard sale SIN
                 // textura (los atlas de fuego 960x24 / 1440x48 son NPOT). El camino de material ya
                 // remuestrea a POT; este (particulas / imagenes 2D) se lo saltaba. No-op en PC/Android/Web.

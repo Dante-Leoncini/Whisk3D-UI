@@ -23,6 +23,7 @@ void Texture2DList(std::vector<std::string>& paths);
 // como la escribe el proyecto ("textures/hud.png" en un contenedor): sin vaciarlo, abrir
 // OTRO proyecto con una entrada del mismo nombre mostraba la imagen del anterior.
 void Texture2DFreeAll();
+void Texture2DInvalidate(const std::string& path);
 
 // ruta que stb PUEDE decodificar: un .webp se convierte (ffmpeg, editor de PC) a un png
 // cacheado en /tmp una vez por sesion; cualquier otra ruta vuelve tal cual. La usan el

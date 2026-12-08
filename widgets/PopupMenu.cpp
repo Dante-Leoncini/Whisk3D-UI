@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <stdio.h>   // snprintf: el valor entero de un slider ("100%")
 #include "WhiskUI/text/font.h"   // UTF8_Largo
 #include "WhiskUI/widgets/PopupMenu.h"
@@ -46,6 +47,8 @@ static int MenuItemRight(const MenuItem* it){
 // El menu dueno de la fila puede ser un SUBMENU: se guarda el menu que la contiene.
 static PopupMenu* g_sliderDragMenu = NULL; // menu dueno de la fila arrastrada (NULL = no hay drag)
 static MenuItem*  g_sliderDragItem = NULL;
+static int g_sliderDownX = 0;
+static bool g_sliderMoved = false;
 
 static PopupMenu* g_scrollDragMenu = NULL;
 bool MenuScrollDragActive(){ return g_scrollDragMenu && g_scrollDragMenu->open; }
@@ -60,6 +63,8 @@ int MenuSliderDragMove(int mx){
     if (!MenuSliderDragActive()) return -1;
     MenuItem* it = g_sliderDragItem;
     if (!it->valueFloat) return -1;
+    if (it->sliderEdit >= 0 && !g_sliderMoved && abs(mx - g_sliderDownX) < 4 * GlobalScale) return -1;
+    g_sliderMoved = true;
     if (it->gray && !*it->gray) return -1; // se deshabilito en el medio: no editar
     int sliderW = 80 * GlobalScale;        // mismo ancho/mapeo que Click y Render
     int bx, mnx, msx, bw; GeomSlider(g_sliderDragMenu->width, it, bx, mnx, msx, bw);
@@ -70,9 +75,15 @@ int MenuSliderDragMove(int mx){
     return it->id;
 }
 
-void MenuSliderDragRelease(){
+void MenuSliderDragRelease(bool acceptClick){
+    PopupMenu* menu = g_sliderDragMenu;
+    const int edit = acceptClick && MenuSliderDragActive() && !g_sliderMoved ? g_sliderDragItem->sliderEdit : -1;
     g_sliderDragMenu = NULL;
     g_sliderDragItem = NULL;
+    if (edit >= 0) {
+        menu->Close();
+        menu->Run(edit);
+    }
 }
 
 MenuItem::MenuItem(const std::string& Text, int Id, int Icon, PopupMenu* Submenu,
@@ -88,6 +99,7 @@ MenuItem::MenuItem(const std::string& Text, int Id, int Icon, PopupMenu* Submenu
     shortcut = "";
     green    = false;
     valueFloat = NULL;
+    sliderEdit = -1;
     vmin = 0.0f; vmax = 1.0f;
     step = 0.0f; integer = false;
     action = NULL;
@@ -762,7 +774,7 @@ bool PopupMenu::MouseMove(int mx, int my){
         sbHover = InBarScroll(mx, my);
         if (sbHover) return true;
         if (gridCell > 0) {
-            // EN CUADRICULA el hover SOLO resalta: el submenu se abre con un CLICK (pedido del duenio, 2026-11-29). Un grupo
+            // EN CUADRICULA el hover SOLO resalta: el submenu se abre con un CLICK. Un grupo
             // de la izquierda abre su submenu a la derecha del menu, y para llegar habia que pasar por encima de las otras
             // celdas: cada una abria el suyo y no habia forma de usarlo con el mouse. Asi el abierto queda hasta otro click
             const int gi = GridItemAt(mx, my);
@@ -842,6 +854,11 @@ int PopupMenu::Click(int mx, int my){
             if (lx >= msx && lx < msx + bw) { float v = *itF->valueFloat + itF->step; if (v > itF->vmax) v = itF->vmax; *itF->valueFloat = v; return itF->id; }
             if (lx < bx) return -1;   // (el nombre de la fila: nada)
         }
+        if (itF->sliderEdit >= 0) {
+            g_sliderDragMenu = this; g_sliderDragItem = itF;
+            g_sliderDownX = mx; g_sliderMoved = false;
+            return -1;
+        }
         int barXscreen = x + borderGS + bx;
         float frac = (float)(mx - barXscreen) / (float)sliderW;
         if (frac < 0.0f) frac = 0.0f; if (frac > 1.0f) frac = 1.0f;
@@ -849,6 +866,7 @@ int PopupMenu::Click(int mx, int my){
         // ARMA el drag: si el boton sigue apretado, los motion siguientes re-mapean
         // la X a la barra y editan el valor en vivo (MenuSliderDragMove)
         g_sliderDragMenu = this; g_sliderDragItem = itF;
+        g_sliderDownX = mx; g_sliderMoved = false;
         return itF->id;
     }
     // un click en una fila de ESTE menu es para ESA fila. Enter() le pasa la tecla al submenu abierto (la navegacion con
@@ -897,7 +915,7 @@ int PopupMenu::Enter(){
         return it->id;
     }
     if (W3dPickedMenuHook) W3dPickedMenuHook(this, it);   // (antes de cerrar: la ruta se lee de los padres abiertos)
-    int id = it->id;
+    int id = it->sliderEdit >= 0 ? it->sliderEdit : it->id;
     Close();
     return id;
 }

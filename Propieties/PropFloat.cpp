@@ -22,13 +22,22 @@ void PropFloat::StartEditText(){
 bool NumEditActive(){ return g_propFloatEditing != NULL; }
 // el evaluador de la matematica (+ - * / y parentesis): lo pone el editor (W3dEvalExpr, NumInput.cpp). Sin el, atof
 bool (*g_propFloatEval)(const std::string&, float&) = NULL;
+bool (*g_propFloatLiveText)(PropFloat*) = NULL;
+void (*g_propFloatTextFinished)(PropFloat*, bool) = NULL;
 
 void NumEditCommit(){
     if (g_propFloatEditing){
         PropFloat* p = g_propFloatEditing;
         float v = 0.0f;
-        if (!(g_propFloatEval && g_propFloatEval(p->field.text, v))) v = (float)atof(p->field.text.c_str()); // invalido -> atof
-        p->Set(v);
+        const bool valid = g_propFloatEval && g_propFloatEval(p->field.text, v);
+        const bool live = g_propFloatLiveText && g_propFloatLiveText(p);
+        if (!live) {
+            if (!valid) v = (float)atof(p->field.text.c_str());
+            p->Set(v);
+        } else {
+            if (valid && p->value && v != *p->value) p->Set(v);
+            if (g_propFloatTextFinished) g_propFloatTextFinished(p, false);
+        }
         p->editing = false;
     }
     g_propFloatEditing = NULL;
@@ -36,7 +45,10 @@ void NumEditCommit(){
 }
 
 void NumEditCancel(){
-    if (g_propFloatEditing) g_propFloatEditing->editing = false; // NO aplica: el valor queda como estaba
+    if (g_propFloatEditing) {
+        if (g_propFloatTextFinished) g_propFloatTextFinished(g_propFloatEditing, true);
+        g_propFloatEditing->editing = false;
+    }
     g_propFloatEditing = NULL;
     g_activeTextField = NULL;
 }

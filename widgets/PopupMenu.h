@@ -69,6 +69,7 @@ class MenuItem {
                             // "Ctrl I", "X"...); "" = sin atajo. Solo visual.
         bool green;         // true = opcion ACTIVA: icono + texto en VERDE accent
                             // (ej: el modo de pivot actual en el menu de pivot)
+        int sliderEdit;   // optional action for a tap or Enter on the number
         float* valueFloat;  // NULL = opcion comun; si no, es un SLIDER (ej: size)
         float vmin, vmax;   // rango del slider (click en la barra setea el valor)
         float step;         // > 0: el slider lleva un "-" a la izquierda y un "+" a la derecha que lo mueven de a 'paso'
@@ -183,7 +184,7 @@ extern PopupMenu* OpenMenu; // el desplegable activo (NULL = ninguno)
 // El DOWN lo arma solo (dentro de Click); la app rutea el motion/up con esto:
 bool MenuSliderDragActive();     // hay un drag de slider armado (y su menu sigue abierto)
 int  MenuSliderDragMove(int mx); // re-mapea mx a la barra del item; devuelve el id del item (-1 sin drag)
-void MenuSliderDragRelease();    // corta el drag (mouse-up, o up perdido)
+void MenuSliderDragRelease(bool acceptClick = false);    // corta el drag (mouse-up, o up perdido)
 // ---- la BARRA DE SCROLL de un menu largo: un click en ella lleva el agarre ahi y lo deja agarrado (verde); la app
 // rutea el motion / up con esto, igual que el slider
 bool MenuScrollDragActive();

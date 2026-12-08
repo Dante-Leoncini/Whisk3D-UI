@@ -119,10 +119,9 @@ void GroupPropertie::Resize(int Width, int Height){
     PropColLabel    = colLabel;
     g_propKeyBtnCol = keyBtnCol;   // las filas con rombo (ej: un desplegable animable) se achican para dejarle lugar
 
-    // (labelsLeft) UNA SOLA COLUMNA para toda la tarjeta: donde arrancan los numeros y los botones de los desplegables
-    // (los mapas incluidos), despues del nombre mas largo de los que se ven. NUNCA MAS DEL 40 % del renglon (pedido del
-    // duenio, 2026-11-29: con el 55 % un nombre largo aplastaba los numeros y los desplegables, que es lo que se usa), y
-    // sin dejar a un mapa con su boton grande mas angosto que dos renglones: los nombres largos se recortan (con "..")
+    // Con labelsLeft, la tarjeta alinea el inicio de los campos en una columna comun.
+    // La columna de etiquetas ocupa hasta el 40 % de la fila. Los nombres largos se recortan
+    // para reservar al menos dos alturas de fila de ancho para el boton del mapa.
     int leftCol = 0;
     if (labelsLeft) {
         int maxCol = Width * 40 / 100;
