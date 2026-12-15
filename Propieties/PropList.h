@@ -91,6 +91,10 @@ class PropListMeshParts : public PropList {
         struct Extra { const char* text; void (*action)(); int icon; bool onlyEdit; };
         Extra extras[5]; int nExtras;   // opciones de mas para el menu (Asignar / Seleccionar...; onlyEdit: en Edicion)
         void AddExtra(const char* text, void (*action)(), int icon, bool onlyEdit);
+        void (*opPaste)();
+        bool (*opCanPaste)();
+        void SetPasteAction(void (*paste)(), bool (*canPaste)());
+        void SetModifierClipboard(void (*copy)(), void (*copyAll)(), void (*paste)(), bool (*canPaste)());
         virtual bool WithTrash() const;    // las filas llevan el tacho
         virtual const char* DeleteLabel() const { return "Delete"; }
         bool Reordenable() const;  // se puede arrastrar una fila

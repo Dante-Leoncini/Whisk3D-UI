@@ -39,7 +39,7 @@ static const char* KNames[ICON_TOTAL] = {
     "lock_open", "console",
     "interp_sine", "interp_quad", "interp_cubic", "interp_quart", "interp_quint", "interp_expo", "interp_circ", "interp_back", "interp_bounce", "interp_elastic", "ease_auto", "ease_in", "ease_out", "ease_inout", "record",
     "handle_free", "handle_aligned", "handle_vector", "handle_auto", "handle_autoclamped", "handle_flat",
-    "scissors", "copy", "paste", "swap", "cross", "sphere", "undo", "redo", "shortcut", "reload", "users", "close", "mouse", "eyedropper", "particles"
+    "scissors", "copy", "paste", "swap", "cross", "sphere", "undo", "redo", "shortcut", "reload", "users", "close", "mouse", "eyedropper", "particles", "move", "scale"
 };
 const char* IconName(int i) {
     return (i >= 0 && i < (int)ICON_TOTAL) ? KNames[i] : "";
@@ -206,7 +206,9 @@ static const IconRect* TableLegacy() {
         {  72, 117, 10, 10 }, // cerrar (idem: una X, cancelar)
         {  72, 117, 10, 10 }, // raton (idem: el modo de seleccion del timeline)
         {  72, 117, 10, 10 }, // cuentagotas (idem: el selector de color)
-        {  72, 117, 10, 10 }  // partículas (atlas/icons/particles.png)
+        {  72, 117, 10, 10 }, // partículas (atlas/icons/particles.png)
+        {  84, 117, 10, 10 }, // mover: flecha del atlas legacy
+        { 109,  57, 10, 10 }  // escalar: selección del atlas legacy
     };
     return list;
 }

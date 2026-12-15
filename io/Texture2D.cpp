@@ -11,6 +11,7 @@
 #include <map>
 
 namespace gfx = w3dEngine;
+bool (*Texture2DHasMask)(const std::string&) = NULL;
 
 struct Tex2DEntry { unsigned id; int w, h; bool borrowed; unsigned generation; };
 static std::map<std::string, Tex2DEntry> gTextures;

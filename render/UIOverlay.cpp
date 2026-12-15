@@ -1,3 +1,6 @@
+#include "objects/W3dStrip.h"
+#include "objects/W3dVideoModifiers.h"
+#include "animation/Animation.h"
 // ============================================================================
 //  UIOverlay.cpp — ver UIOverlay.h.
 // ============================================================================
@@ -466,10 +469,30 @@ static void DrawTextureMode(unsigned tex, int iw, int ih, int mode,
 
 // dibuja la textura de una Image2D dentro del rect (x0,y0)-(x1,y1) segun su modo.
 // Sin textura: un gris translucido para que el rect se vea igual.
+static void AnimateElement2D(Object* object, int channel, float value) {
+    if (!UI2D_IsElement2D(object)) return;
+    Element2D& element = *static_cast<Element2D*>(object);
+    switch (channel) {
+        default: W3dVideoAnimate(object, channel, value); break;
+        case ElementRotation: element.rot2d = value; break;
+        case ElementOpacity: element.opacity = (std::max)(0.0f, (std::min)(1.0f, value)); break;
+        case ElementBlend: element.mix = (std::max)(0, (std::min)((int)gfx::MixCount_ - 1, (int)(value + 0.5f))); break;
+        case ElementWidth: element.width = (std::max)(0.0f, value); break;
+        case ElementHeight: element.height = (std::max)(0.0f, value); break;
+    }
+}
+namespace {
+struct ElementAnimationHook {
+    ElementAnimationHook() { g_animElement2DHook = AnimateElement2D; }
+} elementAnimationHook;
+}
+
 static void DrawImageRect(Image2D* im, float x0, float y0, float x1, float y1,
                               bool withDepth, float op) {
     int iw = 0, ih = 0;
-    unsigned tex = Texture2DGet(im->texture, &iw, &ih);
+    unsigned tex = 0;
+    const bool adjusted = W3dImageFrameForEditor && W3dImageFrameForEditor(im, tex, iw, ih);
+    if (!adjusted) tex = Texture2DGet(im->texture, &iw, &ih);
     QuadState(tex, withDepth);
     if (!tex || iw < 1 || ih < 1) {
         gfx::Color4f(0.5f, 0.5f, 0.55f, 0.35f * op);   // placeholder: elegi una textura
@@ -477,9 +500,10 @@ static void DrawImageRect(Image2D* im, float x0, float y0, float x1, float y1,
         return;
     }
     gfx::TexFilter(im->filtered);                  // sin filtro = NEAREST pixel-perfect
-    if (!im->useAlpha) gfx::Disable(gfx::Blend);   // sin canal alpha: se dibuja opaca
+    const bool useAlpha = adjusted || im->useAlpha || (Texture2DHasMask && Texture2DHasMask(im->texture));
+    if (!useAlpha) gfx::Disable(gfx::Blend);   // sin canal alpha: se dibuja opaca
     // MEZCLA propia (aditiva: brillos / destellos de un HUD, el "suma" del juego). La normal es la del estado 2D.
-    const bool mixOwn = im->useAlpha && im->mix != (int)gfx::MixAlpha;
+    const bool mixOwn = useAlpha && im->mix != (int)gfx::MixAlpha;
     if (mixOwn) gfx::SetMix(im->mix);
     const float* c = ResolvedColor(im, im->palTint, im->color);   // TINTE (propio o de paleta)
     gfx::Color4f(c[0], c[1], c[2], c[3] * op);
@@ -512,6 +536,31 @@ static void DrawImageRect(Image2D* im, float x0, float y0, float x1, float y1,
 // redibujar: el editor es por eventos); sin loop queda clavado en el ultimo frame.
 static void DrawVideoRect(Video2D* vd, float x0, float y0, float x1, float y1,
                              bool withDepth, float op) {
+    unsigned texture = 0;
+    int width = 0, height = 0;
+    if (W3dVideoFrameForEditor && W3dVideoFrameForEditor(vd, texture, width, height)) {
+        QuadState(texture, withDepth);
+        if (texture) {
+            gfx::TexFilter(vd->filtered);
+            bool masked = false;
+            const W3dVideoModifierStack& stack = W3dVideoModifiers(vd);
+            for (size_t i = 0; i < stack.size(); ++i)
+                if (stack[i].enabled && (stack[i].type == VideoChroma ||
+                    (stack[i].type == VideoShader && !stack[i].shader.empty()) ||
+                    (stack[i].type == VideoMask && !stack[i].maskPath.empty() && !stack[i].maskCanvas)))
+                    masked = true;
+            const bool blend = vd->useAlpha || masked || op < 1.0f || vd->mix != (int)gfx::MixAlpha;
+            if (!blend) gfx::Disable(gfx::Blend);
+            if (blend && vd->mix != (int)gfx::MixAlpha) gfx::SetMix(vd->mix);
+            gfx::Color4f(1.0f, 1.0f, 1.0f, op);
+            DrawTextureMode(texture, width, height, vd->mode, x0, y0, x1, y1);
+            if (blend && vd->mix != (int)gfx::MixAlpha) gfx::BlendAlpha();
+        } else {
+            gfx::Color4f(0.25f, 0.25f, 0.3f, 0.5f * op);
+            QuadUV(x0, y0, x1, y1, 0, 0, 1, 1);
+        }
+        return;
+    }
     const VideoPreview* v = Video2DPreview(vd->video);
     if (!v || v->numFrames < 1) {
         QuadState(0, withDepth);
@@ -520,7 +569,10 @@ static void DrawVideoRect(Video2D* vd, float x0, float y0, float x1, float y1,
         return;
     }
     int f = 0;
-    if (vd->play && v->numFrames > 1) {
+    if (!AnimIsGame && vd->play && v->numFrames > 1) {
+        const unsigned frame = (unsigned)((std::max)(0, CurrentFrame - 1) * v->fps / (AnimFPS > 0 ? AnimFPS : 24));
+        f = vd->loop ? (int)(frame % v->numFrames) : (std::min)((int)frame, v->numFrames - 1);
+    } else if (AnimIsGame && vd->play && v->numFrames > 1) {
         unsigned ms = W3dMsNow();
         if (vd->t0ms == 0) vd->t0ms = ms;
         unsigned df = (unsigned)((ms - vd->t0ms) * v->fps / 1000.0f);
@@ -530,9 +582,11 @@ static void DrawVideoRect(Video2D* vd, float x0, float y0, float x1, float y1,
     } else vd->t0ms = 0;
     QuadState(v->frames[f], withDepth);
     gfx::TexFilter(vd->filtered);
-    if (!vd->useAlpha) gfx::Disable(gfx::Blend);   // sin transparencia: opaco
+    if (!vd->useAlpha && op >= 1.0f && vd->mix == (int)gfx::MixAlpha) gfx::Disable(gfx::Blend);
+    if (vd->mix != (int)gfx::MixAlpha) gfx::SetMix(vd->mix);
     gfx::Color4f(1.0f, 1.0f, 1.0f, op);
     DrawTextureMode(v->frames[f], v->w, v->h, vd->mode, x0, y0, x1, y1);
+    if (vd->mix != (int)gfx::MixAlpha) gfx::BlendAlpha();
 }
 
 // el borde del slice9 EN LA TEXTURA, clampeado: minimo 1, maximo ceil(N/2)-1 por eje
@@ -1029,9 +1083,13 @@ static float MeasureNatural(Object* o, float scale, float rw, float rh, bool axi
 // tambien (op = la acumulada de los padres).
 // cellAxis: 0 = libre (con ancla+posicion); 1 = celda de un layout en COLUMNAS (el ancho
 // de la celda ya es la medida del hijo); 2 = celda de FILAS (idem con el alto).
+static bool gDrawStripMediaAsOverlay = false;
 static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
                            float scale, std::vector<UI2DPos>* outPos, float op, int cellAxis) {
     if (!o || !o->visible || !UI2D_IsElement2D(o)) return;
+    const bool stripMedia = gDrawStripMediaAsOverlay && W3dStripIsImagePlane(o) && W3dStripOf(o);
+    if (!W3dStripVisible(o)) return;
+    if (stripMedia && !outPos) return;
     bool inCell = (cellAxis != 0);
     Element2D* e = E2(o);
     float rot = e->rot2d;
@@ -1113,9 +1171,9 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
         float hw = aw * 0.5f, hh = ah * 0.5f;
         if (inCell) { bx0 = rx0; by0 = ry0; bx1 = rx0 + rw; by1 = ry0 + rh; }
         else         { bx0 = sx - hw; by0 = sy - hh; bx1 = sx + hw; by1 = sy + hh; }
-        if (o->getType() == ObjectType::image2d)
+        if (!stripMedia && o->getType() == ObjectType::image2d)
             DrawImageRect((Image2D*)o, bx0, by0, bx1, by1, false, op);
-        else if (o->getType() == ObjectType::video2d)
+        else if (!stripMedia && o->getType() == ObjectType::video2d)
             DrawVideoRect((Video2D*)o, bx0, by0, bx1, by1, false, op);
         else if (o->getType() == ObjectType::rect2d)
             DrawSolidRect((Rect2D*)o, bx0, by0, bx1, by1, false, op);
@@ -1164,8 +1222,9 @@ static void DrawWindowUI(UI* u, float x0, float y0, float w, float h, float scal
 }
 
 void UI2D_DrawOverlay(float x0, float y0, float w, float h, float scale,
-                         std::vector<UI2DPos>* outPos, bool skipShowIn3D) {
+                         std::vector<UI2DPos>* outPos, bool skipShowIn3D, bool compositeStrips) {
     if (!SceneCollection) return;
+    gDrawStripMediaAsOverlay = (skipShowIn3D || compositeStrips) && !AnimIsGame;
     TimerUI timer;
     gfx::StatScope cat(gfx::StatCatUI);   // (el contador de llamadas: esto es la interfaz del juego)
     // HOVER: pasar el mouse (coords de LIENZO, centro 0,0) a las coords de DIBUJO de ESTE
@@ -1261,6 +1320,7 @@ static void DrawChildrenWorld(Object* parent, float rx0, float ry0, float rw, fl
 static void DrawElemWorldRec(Object* o, float rx0, float ry0, float rw, float rh,
                                 float ventW, float ventH, float op, bool inCell) {
     if (!o || !o->visible || !UI2D_IsElement2D(o)) return;
+    if (!AnimIsGame && (!W3dStripVisible(o) || (W3dStripIsImagePlane(o) && W3dStripOf(o)))) return;
     Element2D* e  = E2(o);
     const float K = 1.0f / 100.0f;                 // px de lienzo -> unidades de mundo
     float rot = e->rot2d;

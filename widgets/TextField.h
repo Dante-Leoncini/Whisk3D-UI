@@ -19,10 +19,11 @@ struct TextField {
     // un NUMERO (un PropFloat, el valor de un mapa del material): solo entran digitos, el punto y la matematica
     // (+ - * / y parentesis). El keypad del telefono escribe los digitos directo (sin el multi-tap de las letras)
     bool numeric;
-    TextField() : caret(0), selectAll(false), anchor(-1), readOnly(false), numeric(false) {}
+    int viewFirst;           // primera letra visible al desplazar el texto sin editarlo
+    TextField() : caret(0), selectAll(false), anchor(-1), readOnly(false), numeric(false), viewFirst(0) {}
     static bool CharNumeric(int c) { return (c >= '0' && c <= '9') || c == '.' || c == ',' || c == '+' || c == '-' ||
                                              c == '*' || c == '/' || c == '(' || c == ')' || c == ' '; }
-    void SetText(const std::string& t) { text = t; caret = (int)t.size(); selectAll = false; anchor = -1; }
+    void SetText(const std::string& t) { if (text != t) viewFirst = 0; text = t; caret = (int)t.size(); selectAll = false; anchor = -1; }
     void SelectAll() { selectAll = true; caret = (int)text.size(); anchor = -1; } // al renombrar: todo seleccionado
     // ---- LA SELECCION: todo (selectAll) o un tramo (de ancla al cursor) ----
     bool HasSelection() const { return (selectAll && !text.empty()) || (!selectAll && anchor >= 0 && anchor != caret); }
@@ -92,6 +93,7 @@ extern TextField* g_activeTextField;  // el campo enfocado (NULL = ninguno)
 // TODO seleccionado: un fondo atras del texto (tipear reemplaza). Si no: el CURSOR, un palito que parpadea.
 // align = textAlign (0 izquierda, 1 derecha, 2 centro). Igual en las 5 plataformas (PC, Symbian, Android, web, Mac).
 void RenderTextField(const TextField& f, bool focus, int align, int maxPixels);
+bool ScrollTextField(TextField& f, int pixels, int width);
 bool TextFieldBlinkTick();            // true = el palito cambio (prendido/apagado): redibujar
 bool TextFieldInputChar(int c);       // alimenta el campo activo: 8=backspace, 127=supr, imprimibles
 

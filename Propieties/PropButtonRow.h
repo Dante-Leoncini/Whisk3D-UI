@@ -40,6 +40,21 @@ class PropButtonRow : public PropertieBase {
             int total = w - bordersGS - (n - 1) * gapGS;
             int cw = total / n; if (cw < 1) cw = 1; return cw;
         }
+        // localX se mide desde el borde izquierdo de la fila.
+        int CellAtX(int localX, int rowWidth, int* cellStart = NULL) const {
+            const int cellWidth = CellWidth(rowWidth);
+            int left = 0;
+            for (size_t i = 0; i < buttons.size(); ++i) {
+                if (!buttons[i]->visible) continue;
+                if (localX >= left && localX < left + cellWidth) {
+                    if (cellStart) *cellStart = left;
+                    return (int)i;
+                }
+                left += cellWidth + gapGS;
+            }
+            return -1;
+        }
+
         // primer boton VISIBLE (para que 'activo' nunca apunte a uno oculto)
         void ActiveClamp() {
             if (active < 0) active = 0;

@@ -218,9 +218,33 @@ static int LetterByte(const std::string& s, int n) {
     return i;
 }
 
+bool ScrollTextField(TextField& f, int pixels, int width) {
+    const int cw = CharacterWidthGS;
+    if (cw <= 0 || width < cw || pixels == 0) return false;
+    const int total = CharsUTF8(f.text, f.text.size());
+    const int vis = width / cw;
+    if (total <= vis) return false;
+    const int step = pixels / cw != 0 ? pixels / cw : (pixels > 0 ? 1 : -1);
+    const int next = f.viewFirst + step;
+    f.viewFirst = next < 0 ? 0 : (next > total - vis ? total - vis : next);
+    if (g_activeTextField == &f) {
+        if (gGeomField.f == &f) gGeomField.first = f.viewFirst;
+        f.MoveTo(LetterByte(f.text, f.viewFirst), false);
+    }
+    return true;
+}
+
 void RenderTextField(const TextField& f, bool focus, int align, int maxPixels) {
     const textAlign to((textAlign::Enum)align);
-    if (!focus) { RenderBitmapText(f.text, to, maxPixels); return; }
+    if (!focus) {
+        int first = f.viewFirst;
+        if (first > 0 && CharacterWidthGS > 0) {
+            const int maxFirst = CharsUTF8(f.text, f.text.size()) - maxPixels / CharacterWidthGS;
+            if (first > maxFirst) first = maxFirst > 0 ? maxFirst : 0;
+        }
+        RenderBitmapText(first > 0 ? f.text.substr((size_t)LetterByte(f.text, first)) : f.text, to, maxPixels);
+        return;
+    }
     const int cw = CharacterWidthGS;
     const int maxChars = cw > 0 ? maxPixels / cw : 0;
     if (maxChars <= 0) return;

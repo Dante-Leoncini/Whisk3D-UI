@@ -23,7 +23,7 @@ extern GLshort IconLineMesh[8];
 extern int IconSize;
 extern int IconSizeGS;
 
-const size_t ICON_TOTAL = 118; // (constexpr es C++11)
+const size_t ICON_TOTAL = 120; // (constexpr es C++11)
 
 // dialecto C++03 compartido
 struct IconType {
@@ -145,7 +145,9 @@ struct IconType {
         close,                  // una X: CANCELAR / cerrar (el horneado de la luz mientras calcula)
         mouse,                  // un MOUSE: que se elige con el click / el dedo / el lapiz (el timeline: curva, keyframe o ambos)
         eyedropper,             // el CUENTAGOTAS: tomar un color de lo que se ve (el selector de color)
-        particles
+        particles,
+        move,
+        scale
     };
     Enum v;
     IconType(Enum e) : v(e) {}

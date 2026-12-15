@@ -57,6 +57,8 @@ class GroupPropertie {
         // UNA sola fila (su caja, su valor y su nombre) en el lugar que ocupa dentro del grupo, sin la tarjeta: la que se
         // esta editando, opaca encima del grupo dibujado translucido (las tarjetas de la ultima operacion al arrastrar)
         void RenderRow(int idx);
+        int RowTop(int index) const;
+        int SelectableRowAt(int localY) const;
         int  IndexOf(const PropertieBase* p) const;   // -1 = no es de este grupo
         void RenderPropertiBox();
         void RenderPropertiValue();

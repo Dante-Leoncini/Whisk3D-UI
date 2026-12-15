@@ -1,3 +1,6 @@
+#include "w3dGraphics.h"
+#include "objects/W3dStrip.h"
+#include "objects/W3dVideoModifiers.h"
 // ============================================================================
 //  UI2DFormat.cpp — ver UI2DFormat.h.
 //
@@ -86,23 +89,22 @@ static std::string PathOnLoad(const std::string& saved, const std::string& base)
     if (saved.size() > 4 && saved.compare(0, 4, "ext:") == 0) {
         std::string r = saved.substr(4);
         std::string res = r;
-        if (!(r[0] == '/' || (r.size() > 1 && r[1] == ':'))) {
+        if (!w3dFileSystem::IsAbsolutePath(r)) {
             const std::string& b = g_w3dDirProject.empty() ? base : g_w3dDirProject;
-            res = b.empty() ? r : (b + "/" + r);
+            res = w3dFileSystem::JoinPath(b, r);
         }
         if (g_w3dRefExtMark) g_w3dRefExtMark(res);
         return res;
     }
     // absoluta (unix "/x", windows "C:\") queda tal cual; el resto cuelga de la base
-    if (saved[0] == '/' || (saved.size() > 1 && saved[1] == ':')) return saved;
+    if (w3dFileSystem::IsAbsolutePath(saved)) return saved;
     // v4: es un nombre de ENTRADA del contenedor. Se devuelve TAL CUAL: en memoria
     // la "ruta" de un asset interno ES su entrada y ReadFileBytes la resuelve por
     // el montaje (colgarla de la carpeta del .w3dui daria "scenes/textures/x.png").
     if (g_w3dRefsEntries) return saved;
     // base vacia (el .w3dui es un asset "pelado" sin carpeta, ej. Android): la ruta
     // relativa queda tal cual, SIN anteponer "/" (eso la volveria absoluta y fallaria)
-    if (base.empty()) return saved;
-    return base + "/" + saved;
+    return w3dFileSystem::JoinPath(base, saved);
 }
 
 // ---------------------------------------------------------------------------
@@ -192,6 +194,8 @@ static void WriteFieldsChildren(FILE* f, int ind, float padLeft, float padRight,
     FieldF(f, ind, "scrollY", scrollY);
 }
 
+static void AppendMediaNumber(std::string& out, float number) { out += JsonNumText(number); }
+
 static void WriteChildren(FILE* f, Object* o, int ind, const std::string& base) {
     Indent(f, ind); fputs("\"children\": [\n", f);
     bool first = true;
@@ -226,6 +230,10 @@ static void WriteElement(FILE* f, Object* o, int ind, const std::string& base) {
     FieldS(f, i2, "type", type);
     FieldS(f, i2, "name", o->name);
     FieldB(f, i2, "visible", o->visible);
+    if (const W3dStrip* strip = W3dStripOf(o)) {
+        Indent(f, i2);
+        fprintf(f, "\"strip\": %s,\n", W3dStripJson(*strip).c_str());
+    }
     Indent(f, i2); fprintf(f, "\"pos\": [%s, %s, %s],\n",
                             JsonNumText(o->pos.x).c_str(), JsonNumText(o->pos.y).c_str(),
                             JsonNumText(o->pos.z).c_str());
@@ -261,6 +269,50 @@ static void WriteElement(FILE* f, Object* o, int ind, const std::string& base) {
     // padre). Los indices pal* se resuelven contra la paleta EFECTIVA.
     if (!o->palette.empty()) FieldS(f, i2, "palette", o->palette);
 
+    if (W3dStripIsImagePlane(o)) {
+        const W3dVideoModifierStack& modifiers = W3dVideoModifiers(o);
+        if (!modifiers.empty()) {
+            Indent(f, i2); fputs("\"videoModifiers\": [\n", f);
+            for (size_t i = 0; i < modifiers.size(); ++i) {
+                const W3dVideoModifier& modifier = modifiers[i];
+                Indent(f, i2 + 1);
+                fprintf(f, "{\"type\": %d, \"amount\": %s, \"enabled\": %s",
+                        modifier.type, JsonNumText(modifier.amount).c_str(), modifier.enabled ? "true" : "false");
+                fprintf(f, ", \"id\": %d", modifier.id);
+                if (modifier.type >= VideoChroma) {
+                    fprintf(f, ", \"option\": %s, \"parameters\": [", modifier.option ? "true" : "false");
+                    for (int k = 1; k < MediaInput + (int)modifier.values.size(); ++k)
+                        fprintf(f, "%s%s", k == 1 ? "" : ", ", JsonNumText(modifier.Get(k)).c_str());
+                    fputs("]", f);
+                }
+                if (modifier.type == VideoShader) {
+                    fputs(", \"shader\": ", f);
+                    JsonEscape(f, modifier.shader);
+                    if (!modifier.shaderName.empty()) {
+                        fputs(", \"shaderName\": ", f);
+                        JsonEscape(f, modifier.shaderName);
+                    }
+                }
+                if (modifier.type == VideoRamp || modifier.type == VideoCurve) {
+                    std::string points;
+                    W3dWriteColorPoints(points, modifier.mapping, modifier.type == VideoCurve, AppendMediaNumber);
+                    fprintf(f, ", \"interpolation\": %d, \"points\": [%s]", modifier.mapping.interpolation, points.c_str());
+                }
+                if (modifier.type == VideoMask) {
+                    std::string path = modifier.maskPath;
+                    fputs(", \"maskPath\": ", f);
+                    JsonEscape(f, PathToSave(path, base));
+                    fprintf(f, ", \"maskCanvas\": %s", modifier.maskCanvas ? "true" : "false");
+                    fprintf(f, ", \"maskX\": %s, \"maskY\": %s, \"maskRotation\": %s, \"maskScaleX\": %s, \"maskScaleY\": %s",
+                            JsonNumText(modifier.maskX).c_str(), JsonNumText(modifier.maskY).c_str(),
+                            JsonNumText(modifier.maskRotation).c_str(), JsonNumText(modifier.maskScaleX).c_str(),
+                            JsonNumText(modifier.maskScaleY).c_str());
+                }
+                fprintf(f, "}%s\n", i + 1 == modifiers.size() ? "" : ",");
+            }
+            Indent(f, i2); fputs("],\n", f);
+        }
+    }
     if (o->getType() == ObjectType::text2d) {
         Text2D* t = (Text2D*)o;
         FieldS(f, i2, "text", t->text);
@@ -336,6 +388,7 @@ static void WriteElement(FILE* f, Object* o, int ind, const std::string& base) {
         FieldB(f, i2, "loop", vd->loop);
         FieldB(f, i2, "useAlpha", vd->useAlpha);
         FieldB(f, i2, "filtered", vd->filtered);
+        if (vd->mix != 1) FieldI(f, i2, "mix", vd->mix);
     } else if (o->getType() == ObjectType::button2d) {
         Button2D* b = (Button2D*)o;
         FieldS(f, i2, "text", b->text);
@@ -619,6 +672,7 @@ static void LoadElement(JVal* j, Object* parent, const std::string& base) {
         vd->loop = JB(j, "loop", vd->loop);
         vd->useAlpha = JB(j, "useAlpha", vd->useAlpha);
         vd->filtered = JB(j, "filtered", vd->filtered);
+        vd->mix = (std::max)(0, (std::min)((int)w3dEngine::MixCount_ - 1, JI(j, "mix", vd->mix)));
         e = vd;
     } else if (type == "expand") {
         e = new Expand2D(parent, pos);
@@ -641,6 +695,14 @@ static void LoadElement(JVal* j, Object* parent, const std::string& base) {
     // ademas arrastra las refs de los scripts.
     e->SetRawName(JS(j, "name", e->name));
     e->visible = JB(j, "visible", true);
+    if (W3dStripIsImagePlane(e)) {
+        W3dReadVideoModifiers(e, JChild(j, "videoModifiers", 5));
+        W3dVideoModifierStack modifiers = W3dVideoModifiers(e);
+        for (size_t i = 0; i < modifiers.size(); ++i)
+            if (!modifiers[i].maskPath.empty()) modifiers[i].maskPath = PathOnLoad(modifiers[i].maskPath, base);
+        W3dSetVideoModifiers(e, modifiers);
+    }
+    W3dReadStrip(e, JChild(j, "strip", 4));
     e->anchor = JI(j, "anchor", e->anchor);
     e->rot2d  = JF(j, "rotation", e->rot2d);
     e->opacity = JF(j, "opacity", e->opacity);

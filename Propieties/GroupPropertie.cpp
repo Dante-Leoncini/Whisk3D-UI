@@ -103,9 +103,11 @@ GroupPropertie::~GroupPropertie(){
     delete checkBox;
 }
 
+static int RowsTop() { return borderGS + RowHeightGS + gapGS; }
+
 void GroupPropertie::Resize(int Width, int Height){
     width = Width;
-    height = RowHeightGS + gapGS + borderGS;
+    height = RowsTop();
     int widthProperties = width - bordersGS;
 
     // la columna de valores mide valueWidth; el resto es etiqueta. Se calcula ANTES de
@@ -214,8 +216,26 @@ void GroupPropertie::button_right(){
 };
 
 int g_propClipTop = -1000000000, g_propClipBottom = 1000000000;
-// la Y (local a la tarjeta) de la primera fila: el borde y el renglon del titulo (ver Render)
-static int RowsTop() { return borderGS + RowHeightGS + gapGS; }
+// La geometría se mide con los valores actuales. Un campo puede aparecer
+// al cambiar otro control, antes de que se vuelva a dibujar el diálogo.
+int GroupPropertie::RowTop(int index) const {
+    int top = RowsTop();
+    for (int i = 0; i < index && i < (int)properties.size(); ++i)
+        top += properties[i]->Resize(width);
+    return top;
+}
+
+int GroupPropertie::SelectableRowAt(int localY) const {
+    int top = RowsTop();
+    for (size_t i = 0; i < properties.size(); ++i) {
+        PropertieBase* row = properties[i];
+        const int rowHeight = row->Resize(width);
+        if (localY >= top && localY < top + rowHeight && row->Selectable()) return (int)i;
+        top += rowHeight;
+    }
+    return -1;
+}
+
 bool GroupPropertie::RowOutside(size_t i, int y) const {
     if (rowH.size() != properties.size() || i >= rowH.size()) return false;   // (sin medir: RenderRow, una lista cambiada)
     const int h = rowH[i];

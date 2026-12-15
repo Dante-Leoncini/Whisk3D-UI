@@ -32,6 +32,7 @@ enum {
 
 class Element2D : public Object {
 public:
+    int mix;               // blend mode used by image and video elements
     float width, height;    // el rectangulo (en la unidad que diga sizeMode)
     int   sizeMode;         // TAM2D_*: fraccion del padre / px / px escalados (dpi).
                           // Antes era el bool tamPx (px vs fraccion): en el formato
@@ -67,6 +68,7 @@ public:
 
     Element2D(Object* parent, const std::string& name, Vector3 pos)
         : Object(parent, name, pos) {
+        mix = 1;           // normal alpha blend
         width  = 200.0f; height = 150.0f; sizeMode = TAM2D_PX;
         anchor = 0; rot2d = 0.0f; opacity = 1.0f; weight = 1.0f;
         marginLeft = marginRight = marginTop = marginBottom = 0.0f;

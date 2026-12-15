@@ -42,7 +42,7 @@ void UI2D_BaseClip(int vx, int vy, int vw, int vh, const float* clipLocal = 0);
 // escala = px de lienzo -> px de pantalla (1 en el viewport 3D; el zoom en el Editor 2D).
 // outPos (opcional): junta la posicion resuelta de cada elemento (para los overlays del editor).
 void UI2D_DrawOverlay(float x0, float y0, float w, float h, float scale,
-                         std::vector<UI2DPos>* outPos = 0, bool skipShowIn3D = false);
+                         std::vector<UI2DPos>* outPos = 0, bool skipShowIn3D = false, bool compositeStrips = false);
 
 // el tamano de la VENTANA que simula la UI: el del RENDER (Properties > Render), en vivo.
 void UI2D_WindowSize(float* w, float* h);

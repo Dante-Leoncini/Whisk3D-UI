@@ -67,6 +67,7 @@ PropListMeshParts::PropListMeshParts(const std::string& Name):
     scrollRow = 0;
     mode = 0;    // por defecto: mesh parts (materialsGroup)
     opDelete  = opRename = opUpload = opLower = NULL; opReadOnly = NULL; opChange = NULL;
+    opPaste = NULL; opCanPaste = NULL;
     minItems  = 0; nExtras = 0;
     rowButton = new Button("", -1, false);
     rowRow = -1; rowDestination = -1;
@@ -86,6 +87,7 @@ PropListMeshParts::~PropListMeshParts() {
 }
 
 bool PropListMeshParts::SideEnabled(int k) const {
+    if (k == 2 && opPaste) return true;
     const int n = ListCount();
     if (n <= 0 || selectIndex < 0 || selectIndex >= n) return false;
     const bool moves = Reordenable();
@@ -133,6 +135,18 @@ void PropListMeshParts::SetStackActions(void (*up)(), void (*down)(), void (*rem
     sideButtonsLeft = left;
     minRows = 3;
     opUpload = up; opLower = down; opDelete = remove;
+}
+
+void PropListMeshParts::SetPasteAction(void (*paste)(), bool (*canPaste)()) {
+    opPaste = paste;
+    opCanPaste = canPaste;
+    showEmpty = true;
+}
+
+void PropListMeshParts::SetModifierClipboard(void (*copy)(), void (*copyAll)(), void (*paste)(), bool (*canPaste)()) {
+    AddExtra("Copy Modifier", copy, IconType::copy, false);
+    AddExtra("Copy All Modifiers", copyAll, IconType::copy, false);
+    SetPasteAction(paste, canPaste);
 }
 
 int PropListMeshParts::SideWidth() const { return buttonsSide ? RowHeightGS + GlobalScale * 4 + gapGS : 0; }

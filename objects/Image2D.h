@@ -23,7 +23,6 @@ public:
     int   palTint;       // indice en la paleta del UI (-1 = tinte propio)
     bool  useAlpha;      // false: ignora el canal alpha de la textura (se dibuja opaca)
     bool  filtered;      // false: sin filtro (NEAREST, pixel-perfect)
-    int   mix;           // w3dEngine::Mezcla (Alpha por defecto; Add/AddAlpha para brillos y destellos de un HUD)
     // SUB-RECT de la textura para la imagen FIJA (u0, v0, u1, v1; default
     // 0,0,1,1 = entera): con el ATLAS UNICO el HUD muestra solo su recorte.
     // Con flipbook enganchado manda la ventana del flipbook (que tiene su
@@ -42,7 +41,6 @@ public:
         useAlpha = true;
         palTint  = -1;
         filtered = true;
-        mix = 1;   // w3dEngine::MixAlpha
         uvRect[0] = 0.0f; uvRect[1] = 0.0f; uvRect[2] = 1.0f; uvRect[3] = 1.0f;
     }
 

@@ -12,6 +12,7 @@
 
 // GL id de la textura (0 si no se pudo cargar) + tamano del archivo en px.
 // La ruta "" devuelve 0 sin intentar cargar.
+extern bool (*Texture2DHasMask)(const std::string& path);
 unsigned Texture2DGet(const std::string& path, int* w = 0, int* h = 0);
 
 // enumera las rutas CACHEADAS (las imagenes 2D del PROYECTO: HUD, Image2D...).
