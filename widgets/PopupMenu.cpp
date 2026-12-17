@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <stdio.h>   // snprintf: el valor entero de un slider ("100%")
+#include <algorithm>
 #include "WhiskUI/text/font.h"   // UTF8_Largo
 #include "WhiskUI/widgets/PopupMenu.h"
 #include "w3dGraphics.h"
@@ -9,6 +10,24 @@
 PopupMenu* OpenMenu = NULL;
 int MenuScreenW = 100000;
 int MenuScreenH = 100000;
+
+static std::vector<PopupMenu*>& LiveMenus() {
+    static std::vector<PopupMenu*> menus;
+    return menus;
+}
+
+int W3dMenuRegistryCount() { return (int)LiveMenus().size(); }
+
+PopupMenu* W3dMenuRegistryAt(int index) {
+    const std::vector<PopupMenu*>& menus = LiveMenus();
+    return index >= 0 && (size_t)index < menus.size() ? menus[(size_t)index] : NULL;
+}
+
+int W3dMenuRegistryIndex(const PopupMenu* menu) {
+    const std::vector<PopupMenu*>& menus = LiveMenus();
+    const std::vector<PopupMenu*>::const_iterator it = std::find(menus.begin(), menus.end(), menu);
+    return it == menus.end() ? -1 : (int)(it - menus.begin());
+}
 
 // px que ocupa la COLUMNA DERECHA de un item (flecha submenu / tilde / slider / atajo).
 // El atajo se dibuja a la IZQUIERDA de la flecha o la tilde (ver Render), por eso se suman.
@@ -130,10 +149,14 @@ PopupMenu::PopupMenu(){
     card = new Card(NULL, 10, 10);
     highlight = new Card(NULL, 10, RowHeightGS);
     sliderCard = new Card(NULL, 10, RowHeightGS);
+    LiveMenus().push_back(this);
 }
 
 PopupMenu::~PopupMenu(){
     if (g_sliderDragMenu == this) MenuSliderDragRelease();
+    std::vector<PopupMenu*>& menus = LiveMenus();
+    const std::vector<PopupMenu*>::iterator it = std::find(menus.begin(), menus.end(), this);
+    if (it != menus.end()) menus.erase(it);
     for (size_t i = 0; i < items.size(); i++) delete items[i];
     items.clear();
     delete card;

@@ -182,6 +182,11 @@ class PopupMenu {
 
 extern PopupMenu* OpenMenu; // el desplegable activo (NULL = ninguno)
 
+// Registro local de menús vivos. Los índices cambian al destruir un menú.
+int W3dMenuRegistryCount();
+PopupMenu* W3dMenuRegistryAt(int index);
+int W3dMenuRegistryIndex(const PopupMenu* menu);
+
 // ---- DRAG del item-slider (AddFloat): mantener apretado sobre la fila y
 // arrastrar horizontal edita el valor EN VIVO (mismo mapeo de X que el click).
 // El DOWN lo arma solo (dentro de Click); la app rutea el motion/up con esto:

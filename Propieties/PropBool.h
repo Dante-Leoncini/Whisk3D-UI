@@ -12,7 +12,7 @@ class PropBool : public PropertieBase {
         PropBool(const std::string& Name);
 
         bool* value;
-        bool Selectable() { return value != NULL; }
+        bool Selectable() W3D_OVERRIDE { return value != NULL; }
         void (*onChange)(); // se llama al togglear (lo usa el redo-panel: Regenerar)
 
         PropertyType GetType() W3D_OVERRIDE;
