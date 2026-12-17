@@ -94,6 +94,7 @@ MenuItem::MenuItem(const std::string& Text, int Id, int Icon, PopupMenu* Submenu
     id = Id;
     icon = Icon;
     submenu = Submenu;
+    ownsSubmenu = false;
     checkbox = Checkbox;
     gray = NULL;
     shortcut = "";
@@ -105,6 +106,8 @@ MenuItem::MenuItem(const std::string& Text, int Id, int Icon, PopupMenu* Submenu
     action = NULL;
     thumb = 0; thumbW = thumbH = 0;
 }
+
+MenuItem::~MenuItem() { if (ownsSubmenu) delete submenu; }
 
 const char* (*W3dMenuTranslate)(const char*) = NULL;
 
@@ -139,6 +142,7 @@ PopupMenu::~PopupMenu(){
 }
 
 void PopupMenu::Clear(){
+    if (openSubmenu) { openSubmenu->Close(); openSubmenu = NULL; }
     if (g_sliderDragMenu == this) MenuSliderDragRelease(); // los items se borran: no dejar un puntero colgado
     for (size_t i = 0; i < items.size(); i++) delete items[i];
     items.clear();
@@ -176,6 +180,13 @@ MenuItem* PopupMenu::Add(const std::string& text, int id, int icon,
     MenuItem* it = new MenuItem(text, id, icon, submenu);
     items.push_back(it);
     return it;
+}
+
+PopupMenu* PopupMenu::AddFolder(const std::string& name) {
+    PopupMenu* folder = new PopupMenu();
+    folder->action = action;
+    Add(name, 0, (int)IconType::folder, folder)->ownsSubmenu = true;
+    return folder;
 }
 
 MenuItem* PopupMenu::AddCheck(const std::string& text, int id, bool* state,
@@ -886,7 +897,7 @@ int PopupMenu::Click(int mx, int my){
 int PopupMenu::Enter(){
     if (openSubmenu && openSubmenu->open){
         int id = openSubmenu->Enter();
-        if (id >= 0 && !openSubmenu->open){
+        if (!openSubmenu->open){
             // el id pertenece al SUBMENU (es el dueno del item elegido). Hay que ejecutarlo EN el submenu,
             // NO devolverlo al padre: los ids son por-posicion y colisionan (GLB=3 del submenu Imports caia
             // en Circle=3 del menu Add -> "importar GLB" creaba un circulo). Cierro primero (como el camino
@@ -894,7 +905,7 @@ int PopupMenu::Enter(){
             PopupMenu* sub = openSubmenu;
             openSubmenu    = NULL;
             Close();
-            if (!sub->Run(id) && action) action(id);   // (submenu sin accion propia: ver Click)
+            if (id >= 0 && !sub->Run(id) && action) action(id);   // (submenu sin accion propia: ver Click)
             return -1; // ya ejecutado: el llamador (if id>=0 Ejecutar) no re-despacha
         }
         return id;

@@ -23,8 +23,6 @@ extern GLshort IconLineMesh[8];
 extern int IconSize;
 extern int IconSizeGS;
 
-const size_t ICON_TOTAL = 120; // (constexpr es C++11)
-
 // dialecto C++03 compartido
 struct IconType {
     enum Enum {
@@ -147,12 +145,15 @@ struct IconType {
         eyedropper,             // el CUENTAGOTAS: tomar un color de lo que se ve (el selector de color)
         particles,
         move,
-        scale
+        scale,
+        rotate
     };
     Enum v;
     IconType(Enum e) : v(e) {}
     operator Enum() const { return v; }
 };
+
+const size_t ICON_TOTAL = (size_t)IconType::rotate + 1;
 
 struct IconRect {
     int x, y, w, h;

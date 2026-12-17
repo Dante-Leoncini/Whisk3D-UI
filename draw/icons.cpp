@@ -39,7 +39,7 @@ static const char* KNames[ICON_TOTAL] = {
     "lock_open", "console",
     "interp_sine", "interp_quad", "interp_cubic", "interp_quart", "interp_quint", "interp_expo", "interp_circ", "interp_back", "interp_bounce", "interp_elastic", "ease_auto", "ease_in", "ease_out", "ease_inout", "record",
     "handle_free", "handle_aligned", "handle_vector", "handle_auto", "handle_autoclamped", "handle_flat",
-    "scissors", "copy", "paste", "swap", "cross", "sphere", "undo", "redo", "shortcut", "reload", "users", "close", "mouse", "eyedropper", "particles", "move", "scale"
+    "scissors", "copy", "paste", "swap", "cross", "sphere", "undo", "redo", "shortcut", "reload", "users", "close", "mouse", "eyedropper", "particles", "move", "scale", "rotate"
 };
 const char* IconName(int i) {
     return (i >= 0 && i < (int)ICON_TOTAL) ? KNames[i] : "";
@@ -148,7 +148,7 @@ static const IconRect* TableLegacy() {
         { 109, 57, 10, 10 }, // hitbox (idem)
         // los del outliner por recursos: arte NUEVO. Sin su png caen al icono legacy mas parecido
         {  73, 93, 10, 10 }, // animacion (la curva)
-        {  49, 81, 10, 10 }, // prefab (el cubo)
+        {  97, 105, 10, 10 }, // prefab: las tres filas del atlas legacy
         {  85, 81, 10, 10 }, // libreria (la carpeta)
         // los de la BIBLIOTECA: arte NUEVO. Sin su png caen al icono legacy mas parecido
         { 109, 57, 10, 10 }, // sonido
@@ -208,7 +208,8 @@ static const IconRect* TableLegacy() {
         {  72, 117, 10, 10 }, // cuentagotas (idem: el selector de color)
         {  72, 117, 10, 10 }, // partículas (atlas/icons/particles.png)
         {  84, 117, 10, 10 }, // mover: flecha del atlas legacy
-        { 109,  57, 10, 10 }  // escalar: selección del atlas legacy
+        { 109,  57, 10, 10 }, // escalar: selección del atlas legacy
+        {  84, 117, 10, 10 }  // rotar
     };
     return list;
 }

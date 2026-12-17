@@ -81,6 +81,8 @@ class MenuItem {
         unsigned int thumb;
         int thumbW, thumbH;
 
+        bool ownsSubmenu; // Only folders created with AddFolder own their submenu.
+        ~MenuItem();
         MenuItem(const std::string& Text, int Id, int Icon = -1,
                  PopupMenu* Submenu = NULL, bool* Checkbox = NULL);
 };
@@ -131,6 +133,7 @@ class PopupMenu {
 
         MenuItem* Add(const std::string& text, int id, int icon = -1,
                           PopupMenu* submenu = NULL);
+        PopupMenu* AddFolder(const std::string& name);
         // opcion con checkbox a la derecha: muestra/togglea *estado (no cierra)
         MenuItem* AddCheck(const std::string& text, int id, bool* state,
                                int icon = -1);
