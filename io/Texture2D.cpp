@@ -81,6 +81,10 @@ static const Texture* Tex3DByPath(const std::string& path) {
 // editor de PC lo convierte ffmpeg a un png cacheado en /tmp, una vez por sesion; el
 // .w3dui guarda la ruta ORIGINAL (el runtime del juego decodifica webp nativo).
 std::string Texture2DDecodablePath(const std::string& path) {
+#ifdef W3D_IOS
+    // iOS no permite ejecutar el conversor FFmpeg de escritorio.
+    return path;
+#else
     size_t n = path.size();
     if (n < 6) return path;
     std::string ext = path.substr(n - 5);
@@ -98,6 +102,7 @@ std::string Texture2DDecodablePath(const std::string& path) {
         if (system(cmd) != 0) return path;   // sin ffmpeg: que falle el decode normal
     }
     return std::string(png);
+#endif
 }
 
 void Texture2DList(std::vector<std::string>& paths) {
