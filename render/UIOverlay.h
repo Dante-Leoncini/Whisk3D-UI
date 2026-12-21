@@ -44,6 +44,11 @@ void UI2D_BaseClip(int vx, int vy, int vw, int vh, const float* clipLocal = 0);
 void UI2D_DrawOverlay(float x0, float y0, float w, float h, float scale,
                          std::vector<UI2DPos>* outPos = 0, bool skipShowIn3D = false, bool compositeStrips = false);
 
+// Resuelve los bounds y el rect de referencia actuales con el layout del overlay, sin dibujar.
+// Las coordenadas de recorte solo se registran en UI2D_DrawOverlay.
+bool UI2D_ResolveBounds(Object* element, float x0, float y0, float w, float h,
+                        float scale, UI2DPos* result);
+
 // el tamano de la VENTANA que simula la UI: el del RENDER (Properties > Render), en vivo.
 void UI2D_WindowSize(float* w, float* h);
 

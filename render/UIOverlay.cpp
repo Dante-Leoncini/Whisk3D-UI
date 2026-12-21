@@ -669,19 +669,36 @@ static void DrawSolidRect(Rect2D* r, float x0, float y0, float x1, float y1,
     QuadUV(x0, y0, x1, y1, 0, 0, 1, 1);
 }
 
+struct LayoutQuery {
+    Object* target;
+    UI2DPos* result;
+
+    bool needs(Object* element) const {
+        for (Object* p = target; p; p = p->Parent)
+            if (p == element) return true;
+        return false;
+    }
+};
+
 static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
-                           float scale, std::vector<UI2DPos>* outPos, float op, int cellAxis);
+                           float scale, std::vector<UI2DPos>* outPos, float op, int cellAxis, LayoutQuery* query);
 static float MeasureNatural(Object* o, float scale, float rw, float rh, bool axisX);
 
 
 // reparte los HIJOS en el rect interior del padre segun su layout: libre (cada uno con su
 // ancla y posicion), o filas/columnas (celdas del 100% del area repartidas por PESO, con gap)
 static void DrawChildren2D(Object* parent, float rx0, float ry0, float rw, float rh,
-                           float scale, std::vector<UI2DPos>* outPos, float op) {
+                           float scale, std::vector<UI2DPos>* outPos, float op, LayoutQuery* query) {
     int lay = LayoutOf(parent);
     if (lay == 0) {
+        if (query) {
+            Object* child = query->target;
+            while (child->Parent != parent) child = child->Parent;
+            DrawElemRec(child, rx0, ry0, rw, rh, scale, outPos, op, 0, query);
+            return;
+        }
         for (size_t i = 0; i < parent->Childrens.size(); i++)
-            DrawElemRec(parent->Childrens[i], rx0, ry0, rw, rh, scale, outPos, op, 0);
+            DrawElemRec(parent->Childrens[i], rx0, ry0, rw, rh, scale, outPos, op, 0, query);
         return;
     }
     int n = 0;
@@ -766,11 +783,11 @@ static void DrawChildren2D(Object* parent, float rx0, float ry0, float rw, float
             // la celda va INSETEADA por el margen (en el eje transversal tambien)
             if (axisX) {
                 float ch2 = rh - ma - mb; if (ch2 < 0.0f) ch2 = 0.0f;
-                DrawElemRec(h, avX + mi, ry0 + ma, size, ch2, scale, outPos, op, 1);
+                DrawElemRec(h, avX + mi, ry0 + ma, size, ch2, scale, outPos, op, 1, query);
                 avX += mi + size + md + gap + sep;
             } else {
                 float cw2 = rw - mi - md; if (cw2 < 0.0f) cw2 = 0.0f;
-                DrawElemRec(h, rx0 + mi, avY + ma, cw2, size, scale, outPos, op, 2);
+                DrawElemRec(h, rx0 + mi, avY + ma, cw2, size, scale, outPos, op, 2, query);
                 avY += ma + size + mb + gap + sep;
             }
         }
@@ -789,12 +806,12 @@ static void DrawChildren2D(Object* parent, float rx0, float ry0, float rw, float
         if (lay == 1) {   // FILAS: se apilan hacia abajo
             float cw2 = rw - mi - md; if (cw2 < 0.0f) cw2 = 0.0f;
             float th2 = size - ma - mb; if (th2 < 0.0f) th2 = 0.0f;
-            DrawElemRec(h, rx0 + mi, advanceY + ma, cw2, th2, scale, outPos, op, 2);
+            DrawElemRec(h, rx0 + mi, advanceY + ma, cw2, th2, scale, outPos, op, 2, query);
             advanceY += size + gap;
         } else {          // COLUMNAS: una al lado de la otra
             float ch2 = rh - ma - mb; if (ch2 < 0.0f) ch2 = 0.0f;
             float tw2 = size - mi - md; if (tw2 < 0.0f) tw2 = 0.0f;
-            DrawElemRec(h, advance + mi, ry0 + ma, tw2, ch2, scale, outPos, op, 1);
+            DrawElemRec(h, advance + mi, ry0 + ma, tw2, ch2, scale, outPos, op, 1, query);
             advance += size + gap;
         }
     }
@@ -806,14 +823,14 @@ static void DrawChildren2D(Object* parent, float rx0, float ry0, float rw, float
 static void DrawChildrenCropped(Object* parent, float clipX0, float clipY0,
                                    float clipX1, float clipY1,
                                    float contX0, float contY0, float contW, float contH,
-                                   float scale, std::vector<UI2DPos>* outPos, float op) {
+                                   float scale, std::vector<UI2DPos>* outPos, float op, LayoutQuery* query) {
     bool cx = CropsXOf(parent), cy = CropsAndOf(parent);
     float prev[4] = { gClip[0], gClip[1], gClip[2], gClip[3] };
     // el SCISSOR tiene que estar prendido para que el recorte exista: el viewport 3D lo apaga despues de limpiar la
     // escena y su RenderUI no lo vuelve a prender (el overflow de un contenedor no recortaba nada jugando; en el
     // Editor 2D si, porque ahi el area ya lo tenia prendido). Se prende aca y se deja como estaba (consulta al cache)
     bool scissorPrev = true;
-    if (cx || cy) {
+    if (!query && (cx || cy)) {
         scissorPrev = gfx::IsEnabled(gfx::ScissorTest);
         if (!scissorPrev) gfx::Enable(gfx::ScissorTest);
         // interseccion del recorte del padre con el vigente (los recortes se anidan)
@@ -831,8 +848,8 @@ static void DrawChildrenCropped(Object* parent, float clipX0, float clipY0,
         if (cx) contX0 -= ScrollXOf(parent) * scale;
         if (cy) contY0 -= ScrollYOf(parent) * scale;
     }
-    DrawChildren2D(parent, contX0, contY0, contW, contH, scale, outPos, op);
-    if (cx || cy) {
+    DrawChildren2D(parent, contX0, contY0, contW, contH, scale, outPos, op, query);
+    if (!query && (cx || cy)) {
         gClip[0] = prev[0]; gClip[1] = prev[1]; gClip[2] = prev[2]; gClip[3] = prev[3];
         ApplyScissorLocal(prev[0], prev[1], prev[2], prev[3]);
         if (!scissorPrev) gfx::Disable(gfx::ScissorTest);
@@ -875,7 +892,7 @@ std::map<const Text2D*, BuiltText> gBuilt;
 // dibuja el bloque de TEXTO (con lineas y auto-ajuste) centrado en su ancla; devuelve
 // el rect ocupado en outB[4]. rw/rh = area de referencia (para partir lineas y auto-tam).
 static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
-                               float scale, float op, float* outB) {
+                               float scale, float op, float* outB, bool draw) {
     outB[0] = sx; outB[1] = sy; outB[2] = sx; outB[3] = sy;
     const float pxRequest = t->size * scale * FactorText(t->sizeMode);
     w3dui::W3dTextAtlas* at = Text2DFont(t, pxRequest);
@@ -921,6 +938,7 @@ static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
         bx = (float)(int)(bx + (bx >= 0 ? 0.5f : -0.5f));
     }
     outB[0] = bx; outB[1] = ty; outB[2] = bx + maxW; outB[3] = ty + bh;
+    if (!draw) return;
     const float* tc = ResolvedColor(t, t->palColor, t->color);
     at->Begin();
     for (size_t i = 0; i < lin.size(); i++) {
@@ -1085,9 +1103,10 @@ static float MeasureNatural(Object* o, float scale, float rw, float rh, bool axi
 // de la celda ya es la medida del hijo); 2 = celda de FILAS (idem con el alto).
 static bool gDrawStripMediaAsOverlay = false;
 static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
-                           float scale, std::vector<UI2DPos>* outPos, float op, int cellAxis) {
+                           float scale, std::vector<UI2DPos>* outPos, float op, int cellAxis, LayoutQuery* query) {
     if (!o || !o->visible || !UI2D_IsElement2D(o)) return;
-    const bool stripMedia = gDrawStripMediaAsOverlay && W3dStripIsImagePlane(o) && W3dStripOf(o);
+    if (query && !query->needs(o)) return;
+    const bool stripMedia = !query && gDrawStripMediaAsOverlay && W3dStripIsImagePlane(o) && W3dStripOf(o);
     if (!W3dStripVisible(o)) return;
     if (stripMedia && !outPos) return;
     bool inCell = (cellAxis != 0);
@@ -1099,17 +1118,7 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
     UI2D_PointAnchor(e->anchor, rx0, ry0, rw, rh, &ax, &ay);
     float sx = inCell ? ax : ax + o->pos.x * rw;
     float sy = inCell ? ay : ay + o->pos.y * rh;
-    size_t posIdx = 0;
-    if (outPos) {
-        UI2DPos p; p.obj = o; p.sx = sx; p.sy = sy;
-        p.bx0 = sx; p.by0 = sy; p.bx1 = sx; p.by1 = sy;   // se completa abajo con el rect real
-        p.refW = rw; p.refH = rh;
-        p.cx0 = gClip[0]; p.cy0 = gClip[1]; p.cx1 = gClip[2]; p.cy1 = gClip[3];
-        posIdx = outPos->size();
-        outPos->push_back(p);
-    }
-
-    bool rotated = (rot != 0.0f);
+    bool rotated = !query && rot != 0.0f;
     if (rotated) {
         gfx::MatrixMode(gfx::ModelView);
         gfx::PushMatrix();
@@ -1123,7 +1132,7 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
 
     if (o->getType() == ObjectType::text2d) {
         float B[4];
-        DrawTextBlock((Text2D*)o, sx, sy, rw, rh, scale, op, B);
+        DrawTextBlock((Text2D*)o, sx, sy, rw, rh, scale, op, B, !query);
         bx0 = B[0]; by0 = B[1]; bx1 = B[2]; by1 = B[3];
     } else if (o->getType() == ObjectType::button2d) {
         Button2D* b = (Button2D*)o;
@@ -1158,7 +1167,7 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
         float ccy = inCell ? ry0 + rh * 0.5f : sy;
         bx0 = ccx - w * 0.5f; by0 = ccy - h * 0.5f;
         bx1 = ccx + w * 0.5f; by1 = ccy + h * 0.5f;
-        DrawButton(b, bx0, by0, bx1, by1, scale, op);
+        if (!query) DrawButton(b, bx0, by0, bx1, by1, scale, op);
     } else if (o->getType() == ObjectType::expand2d) {
         // invisible: solo ocupa su celda (para seleccionarlo en el editor)
         if (inCell) { bx0 = rx0; by0 = ry0; bx1 = rx0 + rw; by1 = ry0 + rh; }
@@ -1171,19 +1180,26 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
         float hw = aw * 0.5f, hh = ah * 0.5f;
         if (inCell) { bx0 = rx0; by0 = ry0; bx1 = rx0 + rw; by1 = ry0 + rh; }
         else         { bx0 = sx - hw; by0 = sy - hh; bx1 = sx + hw; by1 = sy + hh; }
-        if (!stripMedia && o->getType() == ObjectType::image2d)
-            DrawImageRect((Image2D*)o, bx0, by0, bx1, by1, false, op);
-        else if (!stripMedia && o->getType() == ObjectType::video2d)
-            DrawVideoRect((Video2D*)o, bx0, by0, bx1, by1, false, op);
-        else if (o->getType() == ObjectType::rect2d)
-            DrawSolidRect((Rect2D*)o, bx0, by0, bx1, by1, false, op);
-        else if (o->getType() == ObjectType::slice9)
-            DrawSlice9Rect((Slice9*)o, bx0, by0, bx1, by1, false, op, scale);
+        if (!query) {
+            if (!stripMedia && o->getType() == ObjectType::image2d)
+                DrawImageRect((Image2D*)o, bx0, by0, bx1, by1, false, op);
+            else if (!stripMedia && o->getType() == ObjectType::video2d)
+                DrawVideoRect((Video2D*)o, bx0, by0, bx1, by1, false, op);
+            else if (o->getType() == ObjectType::rect2d)
+                DrawSolidRect((Rect2D*)o, bx0, by0, bx1, by1, false, op);
+            else if (o->getType() == ObjectType::slice9)
+                DrawSlice9Rect((Slice9*)o, bx0, by0, bx1, by1, false, op, scale);
+        }
         // el contenedor no dibuja nada: es invisible, solo ordena a sus hijos
     }
-    if (outPos) {
-        (*outPos)[posIdx].bx0 = bx0; (*outPos)[posIdx].by0 = by0;
-        (*outPos)[posIdx].bx1 = bx1; (*outPos)[posIdx].by1 = by1;
+    if (outPos || (query && query->target == o)) {
+        UI2DPos p = { o, sx, sy, bx0, by0, bx1, by1, rw, rh,
+                      gClip[0], gClip[1], gClip[2], gClip[3] };
+        if (query) {
+            *query->result = p;
+            return;
+        }
+        outPos->push_back(p);
     }
 
     // los hijos se anclan al RECT del padre (encogido por su padding POR LADO) y heredan
@@ -1193,7 +1209,7 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
     DrawChildrenCropped(o, bx0, by0, bx1, by1,
                            bx0 + pi, by0 + pa,
                            (bx1 - bx0) - pi - pd, (by1 - by0) - pa - pb,
-                           scale, outPos, op);
+                           scale, outPos, op, query);
 
     if (rotated) { gfx::MatrixMode(gfx::ModelView); gfx::PopMatrix(); }
 }
@@ -1204,9 +1220,9 @@ double W3dNowMs();
 namespace { struct TimerUI { double t0; TimerUI() { t0 = W3dNowMs(); }
                              ~TimerUI() { g_uiMs += W3dNowMs() - t0; } }; }
 // UNA ventana UI (una escena 2D) con sus elementos, en el rect del lienzo
-static void DrawWindowUI(UI* u, float x0, float y0, float w, float h, float scale, std::vector<UI2DPos>* outPos) {
+static void DrawWindowUI(UI* u, float x0, float y0, float w, float h, float scale, std::vector<UI2DPos>* outPos, LayoutQuery* query) {
     Object* o = (Object*)u;
-    if (u->color[3] > 0.0f) {   // fondo de la ventana (transparente por defecto)
+    if (!query && u->color[3] > 0.0f) {   // fondo de la ventana (transparente por defecto)
         QuadState(0, false);
         gfx::Color4f(u->color[0], u->color[1], u->color[2], u->color[3] * u->opacity);
         QuadUV(x0, y0, x0 + w, y0 + h, 0, 0, 1, 1);
@@ -1218,7 +1234,23 @@ static void DrawWindowUI(UI* u, float x0, float y0, float w, float h, float scal
     PaddingSides(o, esc2, w, h, &pi, &pd, &pa, &pb);
     DrawChildrenCropped(o, x0, y0, x0 + w, y0 + h,
                            x0 + pi, y0 + pa, w - pi - pd, h - pa - pb,
-                           esc2, outPos, u->opacity);
+                           esc2, outPos, u->opacity, query);
+}
+
+bool UI2D_ResolveBounds(Object* element, float x0, float y0, float w, float h,
+                        float scale, UI2DPos* result) {
+    if (!UI2D_IsElement2D(element)) return false;
+    Object* root = element;
+    while (UI2D_IsElement2D(root)) {
+        if (!root->visible) return false;
+        root = root->Parent;
+    }
+    if (!root || !root->visible || root->getType() != ObjectType::ui) return false;
+    if (root != UI2D_EditorUI() && !W3dSceneIsLayerRoot(root)) return false;
+    LayoutQuery query = { element, result };
+    result->obj = NULL;
+    DrawWindowUI((UI*)root, x0, y0, w, h, scale, NULL, &query);
+    return result->obj != NULL;
 }
 
 void UI2D_DrawOverlay(float x0, float y0, float w, float h, float scale,
@@ -1255,7 +1287,7 @@ void UI2D_DrawOverlay(float x0, float y0, float w, float h, float scale,
         if (onlyIs && (UI*)o != onlyIs) continue;           // solo la escena elegida (multi-escena)
         if (skipShowIn3D && ((UI*)o)->showIn3D) continue;   // ese se esta viendo EN el mundo
         if (W3dSceneIsLayerRoot(o)) continue;                // (las capas van despues: arriba de todo)
-        DrawWindowUI((UI*)o, x0, y0, w, h, scale, outPos);
+        DrawWindowUI((UI*)o, x0, y0, w, h, scale, outPos, NULL);
     }
     // LAS CAPAS 2D (cargarEscena, W3dScene.h): arriba de la escena activa, en el orden en que se cargaron. Pueden
     // vivir en otra raiz (el editor, despues de un cambiarEscena 3D): se dibujan de su lista, no del arbol
@@ -1263,7 +1295,7 @@ void UI2D_DrawOverlay(float x0, float y0, float w, float h, float scale,
         Object* o = W3dSceneLayerRoot(c);
         if (!o || W3dSceneLayerEs3D(c) || !o->visible || o->getType() != ObjectType::ui) continue;
         if (skipShowIn3D && ((UI*)o)->showIn3D) continue;
-        DrawWindowUI((UI*)o, x0, y0, w, h, scale, outPos);
+        DrawWindowUI((UI*)o, x0, y0, w, h, scale, outPos, NULL);
     }    // (el texto ya no apaga lo suyo en cada cadena: una vez, al terminar)
     gfx::DisableArray(gfx::TexCoordArray); gfx::Disable(gfx::Blend);
 }

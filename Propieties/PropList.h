@@ -84,10 +84,12 @@ class PropListMeshParts : public PropList {
         // (si hay mas de 'minItems'), el menu contextual (click derecho / mantener y soltar), renombra con doble click
         // y se reordena arrastrando una fila
         void (*opDelete)(); void (*opRename)(); void (*opUpload)(); void (*opLower)();
+        void (*opAdd)(); void (*opDuplicate)();
         bool (*opReadOnly)();   // true = ahora no se puede tocar (una libreria): sin tacho ni arrastre
         void (*opChange)();     // != NULL: cada fila lleva una FLECHA (a la izquierda del tacho) que abre un menu para
                                    // cambiar lo que tiene (las capas de material: elegir otro material)
         int minItems;              // con esta cantidad (o menos) no se borra: el tacho no esta (mesh parts: 1)
+        int maxItems;              // limite para agregar elementos (-1 = sin limite)
         struct Extra { const char* text; void (*action)(); int icon; bool onlyEdit; };
         Extra extras[5]; int nExtras;   // opciones de mas para el menu (Asignar / Seleccionar...; onlyEdit: en Edicion)
         void AddExtra(const char* text, void (*action)(), int icon, bool onlyEdit);
@@ -112,13 +114,24 @@ class PropListMeshParts : public PropList {
         // blanca), 2 agarrada (verde). ScrollGeo: el largo del riel, el del agarre y donde esta (pixeles, desde arriba)
         int sbState;
         int hoverRow;             // la fila con el puntero encima (su texto va en blanco); -1 = ninguna
+        int ScrollRight() const;
         bool ScrollGeo(int* rail, int* grab, int* pos) const;
+        // El scroll tactil usa pixeles, con una extension elastica limitada.
+        float scrollOffset;
+        float ScrollPosition() const;
+        float ScrollLimit() const;
+        void SetScrollPosition(float pixels);
+        void DragScroll(float pixels);
+        void SnapScroll();
+        bool Overscrolled() const;
         void ScrollFromY(int y);  // el agarre con su centro en 'y' (pixeles desde arriba del riel)
         bool showEmpty;           // se dibuja aunque no tenga nada (las capas de textura: sus 3 renglones)
         bool hidden;              // no se dibuja ni ocupa lugar (las capas de textura con el material por defecto)
         int RowsHeight() const;   // los renglones que mide la caja
-        // Tres botones al costado de la caja: subir, bajar y opciones.
-        bool buttonsSide, sideButtonsLeft; Button* sideBtn[3];
+        // Controles al costado de la lista: subir, bajar, opciones y, si corresponde, agregar y borrar.
+        bool buttonsSide, sideButtonsLeft; Button* sideBtn[5];
+        int SideCount() const { return opAdd ? (RowsHeight() >= 5 ? 5 : 4) : 3; }
+        void SetCollectionActions(void (*up)(), void (*down)(), void (*remove)(), void (*add)(), void (*duplicate)() = NULL);
         void SetStackActions(void (*up)(), void (*down)(), void (*remove)(), bool left = false);
         int SideWidth() const;     // lo que ocupa esa columna (0 sin botones)
         int RowsXOffset() const;

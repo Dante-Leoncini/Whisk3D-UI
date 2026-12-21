@@ -312,6 +312,13 @@ void GroupPropertie::RenderPropertiBox(){
             properties[i]->RenderPropertiBoxBorder(cardToUse);
             SetColorID(ColorID::background, 1.0f);
         }
+        else if (type == PropertyType::Float){
+            // Los campos numericos conservan un borde visible aunque no tengan el foco.
+            const bool hover = this == PropHoverGroup && (int)i == PropHoverRow && selectIndex != (int)i;
+            SetColorID(hover ? ColorID::white : ColorID::grayLine);
+            prop->RenderPropertiBoxBorder(cardToUse);
+            SetColorID(ColorID::background, 1.0f);
+        }
     }
     w3dEngine::Translatef((GLfloat)-colLabel, GlobalScale, 0);
 };
@@ -369,6 +376,9 @@ void GroupPropertie::RenderPropertiLabel(){
 void GroupPropertie::Render(){
     if (!visible) return;
 
+    // El viewport u otra tarjeta puede haber dejado una textura distinta del skin.
+    // El fondo y los iconos del titulo se dibujan antes que RenderBitmapText.
+    if (WhiskFont) w3dEngine::BindTexture(WhiskFont->getTexture());
     SetColorID(ColorID::gray, 1.0f);
 
     card->RenderObject(false);

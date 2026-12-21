@@ -57,4 +57,8 @@ int UIButtonHeight();
 // en compacto, mas en tactil. Simetrico.
 int UIBarPadding();
 
+// Scroll elastico de los controles tactiles. Los limites se expresan en pixeles.
+float W3dElasticScrollBy(float pos, float delta, float low, float high, float overshoot);
+float W3dElasticScrollReturn(float pos, float target, float elapsedMs);
+
 #endif

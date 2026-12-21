@@ -1,4 +1,6 @@
 #include "WhiskUI/draw/glesdraw.h"
+#include "WhiskUI/core/UI.h"
+#include "WhiskUI/theme/colors.h"
 #include "w3dGraphics.h" // la abstraccion del engine (sin OpenGL directo)
 
 // El dibujo 2D de la UI ya NO llama OpenGL directo: va por w3dEngine (gfx::), asi la UI
@@ -95,3 +97,33 @@ void W3dDrawLinesF(const GLfloat* aVerts3, const GLushort* aIdx, int aIdxCount) 
     }
 }
 // w3dSetColor: es del engine (w3dBase.h), vive en w3dGraphics.cpp (PC + Symbian)
+
+static GLfloat scrollbarUV[2][16];
+void CalcScrollUV(int texW, int texH) {
+    if (texW <= 0 || texH <= 0) return;
+    const float u[2][2] = {{116.0f / texW, 119.0f / texW}, {120.0f / texW, 127.0f / texW}};
+    const float v[4] = {109.0f / texH, 111.0f / texH, 112.0f / texH, 114.0f / texH};
+    for (int style = 0; style < 2; ++style) {
+        for (int i = 0; i < 8; ++i) {
+            scrollbarUV[style][2 * i] = u[style][i % 2];
+            scrollbarUV[style][2 * i + 1] = v[i / 2];
+        }
+    }
+}
+int W3dScrollbarWidth(bool expanded) { return GlobalScale * (expanded ? 7 : 3); }
+void W3dDrawScrollbarThumb(int edge, int start, int length, bool horizontal, bool hover, bool pressed) {
+    if (length <= 0) return;
+    const bool expanded = hover || pressed;
+    const int thickness = W3dScrollbarWidth(expanded);
+    const int cap = length / 2 < 2 * GlobalScale ? length / 2 : 2 * GlobalScale;
+    const int along[4] = {start, start + cap, start + length - cap, start + length};
+    GLshort mesh[16];
+    for (int i = 0; i < 8; ++i) {
+        const int across = edge - (i % 2) * thickness;
+        mesh[2 * i] = (GLshort)(horizontal ? along[i / 2] : across);
+        mesh[2 * i + 1] = (GLshort)(horizontal ? across : along[i / 2]);
+    }
+    static const GLubyte indices[] = {0,1,2, 2,1,3, 2,3,4, 4,3,5, 4,5,6, 6,5,7};
+    SetColorID(pressed ? ColorID::accent : hover ? ColorID::white : ColorID::grayUI);
+    W3dDrawElemsB(mesh, scrollbarUV[expanded ? 1 : 0], indices, 18);
+}

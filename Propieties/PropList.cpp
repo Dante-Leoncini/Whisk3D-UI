@@ -3,6 +3,8 @@
 #include "objects/Armature.h"                 // modo 5: clips de animacion del esqueleto
 #include "edit/MeshParts.h"
 #include <cstdio>
+#include <cmath>
+#include <algorithm>
 #include "animation/SkeletalAnimation.h"      // SkeletalAnimation (name de cada clip)
 #include "animation/VertexAnimation.h"        // modo 7: animaciones del objeto + hooks
 #include "animation/Armature2DAnimation.h"    // modo 10: Arm2DSetActive (cambiar de rig 2D recarga el rango)
@@ -64,11 +66,11 @@ PropListMeshParts::PropListMeshParts(const std::string& Name):
     arm = NULL;  // fuente cuando modo == 5 (clips de animacion del esqueleto)
     obj = NULL;  // fuente cuando modo == 11 (stack de constraints del objeto)
     rowsMax = 3;
-    scrollRow = 0;
+    scrollRow = 0; scrollOffset = 0.0f;
     mode = 0;    // por defecto: mesh parts (materialsGroup)
     opDelete  = opRename = opUpload = opLower = NULL; opReadOnly = NULL; opChange = NULL;
-    opPaste = NULL; opCanPaste = NULL;
-    minItems  = 0; nExtras = 0;
+    opPaste = NULL; opCanPaste = NULL; opAdd = NULL; opDuplicate = NULL;
+    minItems  = 0; maxItems = -1; nExtras = 0;
     rowButton = new Button("", -1, false);
     rowRow = -1; rowDestination = -1;
     heightFixed = false; minRows = 0; showEmpty = false; hidden = false; heightPx = 0; handleState = 0; sbState = 0; hoverRow = -1;
@@ -76,32 +78,36 @@ PropListMeshParts::PropListMeshParts(const std::string& Name):
     sideBtn[0] = new Button("", (int)IconType::arrow, false); sideBtn[0]->iconFlip = 2;   // subir (la flecha, dada vuelta)
     sideBtn[1] = new Button("", (int)IconType::arrow, false);                             // bajar
     sideBtn[2] = new Button("", (int)IconType::list, false);                              // opciones
+    sideBtn[3] = sideBtn[4] = NULL;
     for (int k = 0; k < 3; k++) { sideBtn[k]->rowHeight = true; sideBtn[k]->centered = true; }
-    sideBtn[0]->help = "Move Up"; sideBtn[1]->help = "Move Down"; sideBtn[2]->help = "Options";   // (el cartelito)
+    sideBtn[0]->help = "Move Up"; sideBtn[1]->help = "Move Down"; sideBtn[2]->help = "Options";
 }
 
 // (los creaba el constructor y nadie los liberaba: cuatro botones por lista y por panel, o sea por proyecto abierto)
 PropListMeshParts::~PropListMeshParts() {
     delete rowButton;
-    for (int i = 0; i < 3; i++) delete sideBtn[i];
+    for (int i = 0; i < 5; i++) delete sideBtn[i];
 }
 
 bool PropListMeshParts::SideEnabled(int k) const {
-    if (k == 2 && opPaste) return true;
+    if (k == 2 && (opPaste || opAdd)) return true;
+    if (k == 3) return opAdd && !(opReadOnly && opReadOnly()) && (maxItems < 0 || ListCount() < maxItems);
     const int n = ListCount();
     if (n <= 0 || selectIndex < 0 || selectIndex >= n) return false;
+    if (k == 4) return opDelete && n > minItems && !(opReadOnly && opReadOnly());
     const bool moves = Reordenable();
     if (k == 0) return moves && selectIndex > 0;
     if (k == 1) return moves && selectIndex < n - 1;
     return true;
 }
+int PropListMeshParts::ScrollRight() const { return width - gapGS - borderGS; }
 bool PropListMeshParts::ScrollGeo(int* rail, int* grab, int* pos) const {
     const int n = ListCount(), vis = n < RowsHeight() ? n : RowsHeight();
     if (n <= vis || vis <= 0) return false;
     const int track = vis * (RowHeightGS + gapGS) - gapGS;
     int th = track * vis / n; if (th < GlobalScale * 6) th = GlobalScale * 6;
     if (rail) *rail = track; if (grab) *grab = th;
-    if (pos) *pos = (track - th) * scrollRow / (n - vis);
+    if (pos) *pos = (int)((track - th) * (std::max)(0.0f, (std::min)(ScrollLimit(), ScrollPosition())) / ScrollLimit());
     return true;
 }
 void PropListMeshParts::ScrollFromY(int y) {
@@ -110,8 +116,29 @@ void PropListMeshParts::ScrollFromY(int y) {
     const int n = ListCount(), vis = n < RowsHeight() ? n : RowsHeight();
     const int range = track - th;
     int t = y - th / 2; if (t < 0) t = 0; if (t > range) t = range;
+    scrollOffset = 0.0f;
     scrollRow = range > 0 ? (t * (n - vis) + range / 2) / range : 0;
     if (scrollRow < 0) scrollRow = 0; if (scrollRow > n - vis) scrollRow = n - vis;
+}
+float PropListMeshParts::ScrollPosition() const { return scrollRow * (RowHeightGS + gapGS) + scrollOffset; }
+float PropListMeshParts::ScrollLimit() const {
+    return (float)(std::max)(0, ListCount() - RowsHeight()) * (RowHeightGS + gapGS);
+}
+void PropListMeshParts::SetScrollPosition(float pixels) {
+    const int rowH = (std::max)(1, RowHeightGS + gapGS);
+    const float limit = ScrollLimit(), over = rowH * 0.65f;
+    pixels = (std::max)(-over, (std::min)(limit + over, pixels));
+    scrollRow = (int)floorf((std::max)(0.0f, (std::min)(limit, pixels)) / rowH);
+    scrollOffset = pixels - scrollRow * rowH;
+}
+void PropListMeshParts::DragScroll(float pixels) {
+    SetScrollPosition(W3dElasticScrollBy(ScrollPosition(), pixels, 0.0f, ScrollLimit(), (RowHeightGS + gapGS) * 0.65f));
+}
+bool PropListMeshParts::Overscrolled() const { return ScrollPosition() < 0.0f || ScrollPosition() > ScrollLimit(); }
+void PropListMeshParts::SnapScroll() {
+    const int rowH = (std::max)(1, RowHeightGS + gapGS);
+    SetScrollPosition((std::max)(0.0f, (std::min)(ScrollLimit(), floorf(ScrollPosition() / rowH + 0.5f) * rowH)));
+    scrollOffset = 0.0f;
 }
 int PropListMeshParts::RowHeightPx() const {
     const int rowH = RowHeightGS + gapGS;
@@ -135,6 +162,20 @@ void PropListMeshParts::SetStackActions(void (*up)(), void (*down)(), void (*rem
     sideButtonsLeft = left;
     minRows = 3;
     opUpload = up; opLower = down; opDelete = remove;
+}
+
+void PropListMeshParts::SetCollectionActions(void (*up)(), void (*down)(), void (*remove)(), void (*add)(), void (*duplicate)()) {
+    SetStackActions(up, down, remove);
+    opAdd = add;
+    opDuplicate = duplicate;
+    if (!sideBtn[3]) {
+        sideBtn[3] = new Button("", (int)IconType::plus, false);
+        sideBtn[4] = new Button("", (int)IconType::trash, false);
+        for (int k = 3; k < 5; k++) { sideBtn[k]->rowHeight = true; sideBtn[k]->centered = true; }
+        sideBtn[3]->help = "Add"; sideBtn[4]->help = "Delete";
+    }
+    rowsMax = minRows = 4;
+    showEmpty = true;
 }
 
 void PropListMeshParts::SetPasteAction(void (*paste)(), bool (*canPaste)()) {
@@ -266,13 +307,14 @@ void PropListMeshParts::ListSelect(int i) {
 
 // la ventana sigue a la seleccion (y nunca pasa del final)
 void PropListMeshParts::FitWindow(){
+    scrollOffset = 0.0f;
     if (ListCount() == 0) { scrollRow = 0; return; }
     int n = ListCount();
     const int height = RowsHeight();
     int visible = n < height ? n : height;
     if (scrollRow > n - visible) scrollRow = n - visible;
     if (scrollRow < 0) scrollRow = 0;
-    if (selectIndex < scrollRow) scrollRow = selectIndex;
+    if (selectIndex >= 0 && selectIndex < scrollRow) scrollRow = selectIndex;
     if (selectIndex >= scrollRow + visible) scrollRow = selectIndex - visible + 1;
 };
 
@@ -331,13 +373,13 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
             countedGeometry = mesh->skinGeomVersion;
             countedLocalFaces = mesh->faces3d.size();
         }
-        // Los tres botones quedan alineados con el borde superior de la caja.
+        // Los botones quedan alineados con el borde superior de la caja.
         if (buttonsSide) {
             // APAGADO (no hay a donde mover): el fondo y el borde, oscuros como el fondo del panel; el icono en un gris que
             // se llega a ver. Apagado no se resalta con el puntero
             static const float kOffIcon[4] = { 0.36f, 0.36f, 0.36f, 1.0f };
             const float* background = ColorList[static_cast<int>(ColorID::background)];
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < SideCount(); k++) {
                 const bool on = SideEnabled(k);
                 sideBtn[k]->tint = on ? NULL : background;
                 sideBtn[k]->borderColor = on ? NULL : background;
@@ -346,7 +388,7 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
             }
             const int sep = gapGS;          // (un gap fijo: agrandar la lista no los separa)
             int yb = -GlobalScale;          // (arriba de todo, a la altura del borde de la caja)
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < SideCount(); k++) {
                 w3dEngine::PushMatrix();
                 w3dEngine::Translatef((GLfloat)(-PropColLabel + gapGS + SideButtonX(sideBtn[k]->width)), (GLfloat)yb, 0);
                 sideBtn[k]->Render();
@@ -361,27 +403,33 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
         const int wTrash = 0;
         w3dEngine::Translatef((GLfloat)(-PropColLabel + gapGS + gapGS + RowsXOffset()), borderGS, 0);
 
-        // mini barra de scroll cuando hay mas filas que la ventana
-        // (como las barras de los paneles: con el puntero encima, mas ancha y blanca; agarrada, verde)
-        { int track = 0, th = 0, ty = 0;
-          if (ScrollGeo(&track, &th, &ty)) {
-            static Card* thumb = NULL;
-            if (!thumb) thumb = new Card(NULL, 4, 10);
-            const int tw = GlobalScale * (sbState ? 5 : 3);
-            w3dEngine::PushMatrix();
-            w3dEngine::Translatef((GLfloat)(width - gapGS * 3 - (tw - GlobalScale * 3)), (GLfloat)ty, 0);
-            thumb->Resize(tw, th);
-            if (sbState == 2) SetColorID(ColorID::accent, 1.0f);
-            else if (sbState == 1) SetColorID(ColorID::white, 1.0f);
-            else SetColorID(ColorID::grayUI, 0.6f);
-            thumb->RenderObject(false);
-            w3dEngine::PopMatrix();
-          } }
-
+        const bool hasScroll = n > visible;
+        const int textRight = hasScroll ? (std::min)(width - bordersGS, ScrollRight() - W3dScrollbarWidth(false) - GlobalScale) : width - bordersGS;
+        w3dEngine::PushMatrix();
         SetColorID(ColorID::grayUI, 1.0f);
 
-        // solo la VENTANA visible (culling de filas enteras)
-        for (int i = scrollRow; i < scrollRow + visible && i < n; ++i){
+        // Durante el deslizamiento una fila puede quedar parcialmente visible.
+        // El scissor se acota al interior de esta lista y se restaura para las otras propiedades.
+        int first = scrollRow, end = scrollRow + visible;
+        int oldClip[4];
+        const bool smooth = scrollOffset != 0.0f;
+        if (smooth) {
+            const int rowH = (std::max)(1, RowHeightGS + gapGS);
+            const float pos = ScrollPosition();
+            first = (std::max)(0, (int)floorf(pos / rowH));
+            end = (std::min)(n, (int)ceilf((pos + RowHeightPx()) / rowH));
+            int vp[4]; float mv[16];
+            w3dEngine::GetViewport(vp);
+            w3dEngine::GetScissor(oldClip);
+            w3dEngine::GetMatrix(w3dEngine::ModelView, mv);
+            // Properties dibuja con la proyeccion ortografica en ModelView.
+            const int top = (int)floorf(vp[1] + (mv[13] + 1.0f) * vp[3] * 0.5f + 0.5f);
+            const int clipBottom = (std::max)(oldClip[1], top - RowHeightPx());
+            const int clipTop = (std::min)(oldClip[1] + oldClip[3], top);
+            w3dEngine::Scissor(oldClip[0], clipBottom, oldClip[2], (std::max)(0, clipTop - clipBottom));
+            w3dEngine::Translatef(0, first * rowH - pos, 0);
+        }
+        for (int i = first; i < end && i < n; ++i){
             if (selectIndex == i){
                 SetColorID(ColorID::accent, 1.0f);
             } else if (hoverRow == i) {
@@ -484,11 +532,20 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 rowButton->Render();
                 w3dEngine::PopMatrix();
                 SetColorID(selectIndex == i ? ColorID::accent : ColorID::grayUI, 1.0f);
+            } else if (mode == 2 && mesh && i < (int)mesh->colorLayers.size() && mesh->colorLayers[i]) {
+                // El icono indica el dominio de cada capa de color.
+                const IconType icon = mesh->colorLayers[i]->perVertex ? IconType::selVertex : IconType::selFace;
+                const int iconWidth = IconSizeGS + gapGS;
+                w3dEngine::PushMatrix();
+                W3dDrawStrip4(IconMesh, IconsUV[static_cast<size_t>(icon)]->uvs);
+                w3dEngine::Translatef((GLfloat)iconWidth, 0, 0);
+                RenderBitmapText(ListName(i), textAlign::left, (std::max)(0, textRight - iconWidth));
+                w3dEngine::PopMatrix();
             } else if (mode == 0 && mesh && i < (int)partFaces.size()) {
                 const int faces = partFaces[i];
                 char count[24] = "-";
                 if (faces >= 0) snprintf(count, sizeof count, "%d", faces);
-                const int right = width - bordersGS - gapGS * (n > visible ? 4 : 2);
+                const int right = textRight - gapGS;
                 const int countWidth = (int)std::char_traits<char>::length(count) * CharacterWidthGS;
                 if (!faces) w3dEngine::Color4f(1.0f, 0.28f, 0.30f, 1.0f);
                 RenderBitmapText(ListName(i), textAlign::left, std::max(0, right - countWidth - gapGS));
@@ -497,7 +554,7 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 RenderBitmapText(count, textAlign::right, countWidth);
                 w3dEngine::PopMatrix();
                 SetColorID(ColorID::grayUI, 1.0f);
-            } else RenderBitmapText(ListName(i), textAlign::left, width - bordersGS - wTrash);
+            } else RenderBitmapText(ListName(i), textAlign::left, textRight - wTrash);
             // EL TACHO de la fila (borrarla), a la derecha; y la linea de donde cae una fila que se arrastra
             if ((trash || arrow) && !(rowRow == i && rowButton && rowButton->editField)) {
                 const int xT = width - (int)IconSizeGS - gapGS * 4 - (n > visible ? GlobalScale * 4 : 0);
@@ -533,6 +590,12 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
             }
             w3dEngine::Translatef(0, RowHeightGS + gapGS, 0);
         }
+        if (smooth) w3dEngine::Scissor(oldClip[0], oldClip[1], oldClip[2], oldClip[3]);
+        w3dEngine::PopMatrix();
+        int track = 0, thumb = 0, at = 0;
+        if (ScrollGeo(&track, &thumb, &at))
+            W3dDrawScrollbarThumb(ScrollRight(), at, thumb, false, sbState == 1, sbState == 2);
+        SetColorID(ColorID::grayUI, 1.0f);
     }
     // (antes se avanzaba lo que ocupaban las filas CON contenido: con renglones en blanco -la lista agrandada, las capas
     //  vacias- los textos de todo lo que venia abajo quedaban corridos para arriba, encima de la caja)
@@ -574,7 +637,7 @@ int PropListMeshParts::Resize(int w){
     if (buttonsSide) {
         const int buttonWidth = SideWidth() - gapGS;
         const int buttonHeight = RowHeightGS + GlobalScale * 2;
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < SideCount(); ++k)
             if (sideBtn[k]->width != buttonWidth || sideBtn[k]->height != buttonHeight) sideBtn[k]->Resize(buttonWidth);
     }
     // LISTA VACIA (ej: modificadores sin ninguno): NO ocupa fila (0) y no se dibuja -> queda solo el boton "Add",
@@ -606,8 +669,13 @@ int PropListMeshParts::Resize(int w){
         int visible = n < height ? n : height;
         (void)height;
         newHeight += RowHeightPx();
-        if (scrollRow > n - visible) scrollRow = n - visible;
-        if (scrollRow < 0) scrollRow = 0;
+        if (buttonsSide && opAdd) {
+            const int sideHeight = SideCount() * (sideBtn[0]->height + gapGS) - gapGS;
+            if (newHeight < sideHeight) newHeight = sideHeight;
+        }
+        if (scrollRow > n - visible) { scrollRow = n - visible; scrollOffset = 0.0f; }
+        if (scrollRow < 0) { scrollRow = 0; scrollOffset = 0.0f; }
+        if (n <= visible) scrollOffset = 0.0f;
     }
 
     listBox->Resize(width, newHeight);

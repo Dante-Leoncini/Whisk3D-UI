@@ -41,6 +41,11 @@ void W3dDrawStrip4(const GLshort* aVerts8, const GLfloat* aUVs8);
 void W3dDrawElemsB(const GLshort* aVerts, const GLfloat* aUVs,
                    const GLubyte* aIdx, int aCount);
 
+// Barra del skin, con el borde derecho (o inferior) fijo al ensancharse.
+void CalcScrollUV(int texW, int texH);
+int W3dScrollbarWidth(bool expanded);
+void W3dDrawScrollbarThumb(int edge, int start, int length, bool horizontal, bool hover, bool pressed);
+
 // lineas indexadas (GL_LINES): el drawElements del N95 tampoco es confiable
 // en el pase 3D para lineas. Vertices de 3 componentes.
 void W3dDrawLinesS(int aLineWidth, int aCount,
