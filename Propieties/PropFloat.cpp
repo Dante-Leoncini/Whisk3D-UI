@@ -66,10 +66,11 @@ PropFloat::PropFloat(const std::string& Name, const std::string& Unit):
     integer = false; centered = false; arrows = false; mixed = false; options = NULL; nOptions = 0;
     accelerates = false; holdDir = 0; holdCount = 0;
     field.numeric = true;
-    wideBox = NULL;
+    wideBox = NULL; fillBox = NULL;
+    slider = false; sliderPx = 0.0f; defaultValue = 0.0f;
     // (unit viene del init-list: el ° de rotacion vive)
 };
-PropFloat::~PropFloat() { delete wideBox; }
+PropFloat::~PropFloat() { delete wideBox; delete fillBox; }
 // la caja del numero y cuanto se corre desde la columna de valores (labelLeft: la suya, desde leftCol)
 static Card* BoxOf(PropFloat* p, Card* group) { return (p->labelLeft && p->wideBox) ? p->wideBox : group; }
 static float DxOf(const PropFloat* p) { return p->labelLeft ? (float)(p->leftCol - PropColLabel) : 0.0f; }
@@ -102,7 +103,19 @@ void PropFloat::RenderPropertiBox(Card* propertiBox){
     if (value){
         const float dx = DxOf(this);
         w3dEngine::Translatef(dx, 0, 0);
-        BoxOf(this, propertiBox)->Render(false);
+        Card* box = BoxOf(this, propertiBox);
+        box->Render(false);
+        if (slider && hasRange && !integer && !mixed && !(options && nOptions > 0) && maxVal > minVal) {
+            // la caja se llena hasta la proporcion del valor (el relleno es el acento, translucido: el numero se lee encima)
+            float f = (*value - minVal) / (maxVal - minVal); if (f < 0.0f) f = 0.0f; if (f > 1.0f) f = 1.0f;
+            int fw = (int)((float)box->width * f);
+            if (fw >= 6) {
+                if (!fillBox) fillBox = new Card(NULL, 10, 10);
+                fillBox->Resize(fw, box->height);
+                SetColorID(ColorID::accent, 0.55f);
+                fillBox->Render(false);
+            }
+        }
         w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
     }
 }
@@ -129,6 +142,7 @@ void PropFloat::RenderPropertiValue(Card* propertiBox){
             return;
         }
         int boxW = propertiBox->width - bordersGS;
+        sliderPx = (float)boxW;
         textAlign to = centered ? textAlign::center : textAlign::left;
         // EDITANDO POR TEXTO: mostrar el campo (con TODO seleccionado en accent, o con caret) en vez del valor.
         if (g_propFloatEditing == this && g_activeTextField == &field){
