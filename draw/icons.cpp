@@ -39,7 +39,7 @@ static const char* KNames[ICON_TOTAL] = {
     "lock_open", "console",
     "interp_sine", "interp_quad", "interp_cubic", "interp_quart", "interp_quint", "interp_expo", "interp_circ", "interp_back", "interp_bounce", "interp_elastic", "ease_auto", "ease_in", "ease_out", "ease_inout", "record",
     "handle_free", "handle_aligned", "handle_vector", "handle_auto", "handle_autoclamped", "handle_flat",
-    "scissors", "copy", "paste", "swap", "cross", "sphere", "undo", "redo", "shortcut", "reload", "users", "close", "mouse", "eyedropper", "particles", "move", "scale", "rotate", "autoMerge"
+    "scissors", "copy", "paste", "swap", "cross", "sphere", "undo", "redo", "shortcut", "reload", "users", "close", "mouse", "eyedropper", "particles", "move", "scale", "rotate", "autoMerge", "extrude"
 };
 const char* IconName(int i) {
     return (i >= 0 && i < (int)ICON_TOTAL) ? KNames[i] : "";
@@ -210,7 +210,8 @@ static const IconRect* TableLegacy() {
         {  84, 117, 10, 10 }, // mover: flecha del atlas legacy
         { 109,  57, 10, 10 }, // escalar: selección del atlas legacy
         {  84, 117, 10, 10 }, // rotar
-        { 109,  57, 10, 10 }  // auto merge (fallback)
+        { 109,  57, 10, 10 }, // auto merge (fallback)
+        {  84, 117, 10, 10 }  // extrude
     };
     return list;
 }
