@@ -393,6 +393,11 @@ static void WriteElement(FILE* f, Object* o, int ind, const std::string& base) {
         Button2D* b = (Button2D*)o;
         FieldS(f, i2, "text", b->text);
         FieldS(f, i2, "icon", PathToSave(b->icon, base));
+        FieldB(f, i2, "filtered", b->filtered);
+        FieldF(f, i2, "uvU0", b->iconUV[0]);
+        FieldF(f, i2, "uvV0", b->iconUV[1]);
+        FieldF(f, i2, "uvU1", b->iconUV[2]);
+        FieldF(f, i2, "uvV1", b->iconUV[3]);
         FieldS(f, i2, "font", PathToSave(b->source, base));
         FieldF(f, i2, "size", b->size);
         FieldF(f, i2, "pad", b->pad);
@@ -648,6 +653,11 @@ static void LoadElement(JVal* j, Object* parent, const std::string& base) {
         if (JS(j, "icon", "").empty()) b->icon = "";
         b->source = PathOnLoad(JS(j, "font", ""), base);
         if (JS(j, "font", "").empty()) b->source = "";
+        b->filtered = JB(j, "filtered", b->filtered);
+        b->iconUV[0] = JF(j, "uvU0", b->iconUV[0]);
+        b->iconUV[1] = JF(j, "uvV0", b->iconUV[1]);
+        b->iconUV[2] = JF(j, "uvU1", b->iconUV[2]);
+        b->iconUV[3] = JF(j, "uvV1", b->iconUV[3]);
         b->size = JF(j, "size", b->size);
         b->pad  = JF(j, "pad", b->pad);
         JColor(j, "backgroundColor", b->backgroundColor);

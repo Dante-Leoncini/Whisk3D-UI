@@ -67,6 +67,7 @@ class MenuItem {
                             // action(id) del menu (camino viejo). El que dispara PREFIERE esta si esta.
         std::string shortcut;  // hint del atajo a la derecha, gris tenue ("Shift D",
                             // "Ctrl I", "X"...); "" = sin atajo. Solo visual.
+        const float* textColor; // optional RGBA override for status rows
         bool green;         // true = opcion ACTIVA: icono + texto en VERDE accent
                             // (ej: el modo de pivot actual en el menu de pivot)
         int sliderEdit;   // optional action for a tap or Enter on the number

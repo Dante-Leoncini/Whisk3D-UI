@@ -117,6 +117,7 @@ MenuItem::MenuItem(const std::string& Text, int Id, int Icon, PopupMenu* Submenu
     checkbox = Checkbox;
     gray = NULL;
     shortcut = "";
+    textColor = NULL;
     green    = false;
     valueFloat = NULL;
     sliderEdit = -1;
@@ -522,7 +523,8 @@ void PopupMenu::Render(){
                 w3dEngine::PopMatrix();
             }
             // el NOMBRE debajo, centrado (cortado al ancho de la celda)
-            if (it->green) SetColorID(ColorID::controlFocus, 1.0f);
+            if (it->textColor) w3dEngine::Color4f(it->textColor[0], it->textColor[1], it->textColor[2], it->textColor[3]);
+            else if (it->green) SetColorID(ColorID::controlFocus, 1.0f);
             else if (i == selectIndex) SetColorID(ColorID::white, 1.0f);
             else SetColorID(ColorID::grayUI, 1.0f);
             w3dEngine::PushMatrix();
@@ -621,6 +623,9 @@ void PopupMenu::Render(){
             // depende de un master apagado (ej: overlays off): NO desaparece,
             // se ve al 50% transparente (mismo color de texto, media opacidad)
             SetColorID(ColorID::grayUI, 0.5f);
+        } else if (items[i]->textColor) {
+            const float* color = items[i]->textColor;
+            w3dEngine::Color4f(color[0], color[1], color[2], color[3]);
         } else if (items[i]->green){
             // opcion ACTIVA (ej: el modo de pivot actual)
             SetColorID(ColorID::controlFocus);

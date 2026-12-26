@@ -146,14 +146,15 @@ struct IconType {
         particles,
         move,
         scale,
-        rotate
+        rotate,
+        autoMerge, extrude
     };
     Enum v;
     IconType(Enum e) : v(e) {}
     operator Enum() const { return v; }
 };
 
-const size_t ICON_TOTAL = (size_t)IconType::rotate + 1;
+const size_t ICON_TOTAL = (size_t)IconType::extrude + 1;
 
 struct IconRect {
     int x, y, w, h;

@@ -105,6 +105,13 @@ GroupPropertie::~GroupPropertie(){
 
 static int RowsTop() { return borderGS + RowHeightGS + gapGS; }
 
+// Hit testing must use the same label and keyframe columns as the drawing pass.
+int GroupPropertie::ResizeRow(PropertieBase* row) const {
+    PropColLabel = colLabel;
+    g_propKeyBtnCol = keyBtnCol;
+    return row->Resize(width);
+}
+
 void GroupPropertie::Resize(int Width, int Height){
     width = Width;
     height = RowsTop();
@@ -135,7 +142,7 @@ void GroupPropertie::Resize(int Width, int Height){
                 PropButton* b = (PropButton*)p;
                 if (!b->withLabel || b->inColumn || b->hidden) continue;
                 chars = b->labelChars > 0 ? b->labelChars : 0;
-                const int slots = b->slotsExtras > b->nExtras ? b->slotsExtras : b->nExtras;
+                const int slots = b->VisibleExtras(b->nExtras);
                 if (slots > 0) {
                     const int pre = (b->prefix && b->prefix->visible) ? (b->prefix->width > 0 ? b->prefix->width : (int)RowHeightGS) + gapGS : 0;
                     const int lim = Width - bordersGS - keyBtnCol - slots * ((int)RowHeightGS + gapGS) - pre - (int)RowHeightGS * 2;

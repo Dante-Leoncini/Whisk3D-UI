@@ -24,6 +24,7 @@
 #include "W3dScene.h"               // W3dActiveScene(): el lienzo/UI del juego = la escena activa
 #include "W3dPalettes.h"            // paleta EFECTIVA por objeto (herencia por Parent)
 #include "script/BindsGame.h"       // BindsGameMouseState(): mouse-over para el borde de hover
+#include <algorithm>
 #include <math.h>                   // fabsf: el rectangulo de UV dado vuelta
 #include "w3dGraphics.h"
 #include <stdio.h>    // snprintf (formato de los textos number/float)
@@ -141,10 +142,11 @@ float* UI2D_Rot2dOf(Object* o) {
 }
 
 bool UI2D_ElemSize(Object* o, float** w, float** h) {
-    // texto y boton no tienen rect propio (lo calculan de su contenido); expandir tampoco
+    // Los elementos medidos por su contenido no tienen tiradores de ancho/alto.
     if (!UI2D_IsElement2D(o)) return false;
     ObjectType t = o->getType();
-    if (t == ObjectType::text2d || t == ObjectType::button2d || t == ObjectType::expand2d)
+    if (t == ObjectType::text2d || t == ObjectType::expand2d ||
+        (t == ObjectType::button2d && !((Button2D*)o)->UsesBackgroundSize()))
         return false;
     *w = &E2(o)->width; *h = &E2(o)->height;
     return true;
@@ -950,27 +952,70 @@ static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
     }
 }
 
+// Snap atlas bounds to source pixels so measurement and sampling use the same sprite.
+struct ButtonIcon {
+    unsigned texture;
+    int width, height;
+    float uv[4];
+    bool cropped;
+};
+
+static ButtonIcon ResolveButtonIcon(const Button2D* button) {
+    ButtonIcon icon = ButtonIcon();
+    int w = 0, h = 0;
+    icon.texture = Texture2DGet(button->icon, &w, &h);
+    if (!icon.texture || w < 1 || h < 1) return icon;
+    int edge[4];
+    for (int i = 0; i < 4; ++i) {
+        const int length = (i % 2 == 0) ? w : h;
+        const float uv = button->iconUV[i];
+        edge[i] = (int)(std::min(1.0f, std::max(0.0f, uv)) * length + 0.5f);
+        icon.uv[i] = (float)edge[i] / length;
+    }
+    icon.width = abs(edge[2] - edge[0]);
+    icon.height = abs(edge[3] - edge[1]);
+    icon.cropped = icon.width != w || icon.height != h;
+    if (!icon.width || !icon.height) {
+        icon.texture = 0;
+        icon.width = icon.height = 0;
+    }
+    return icon;
+}
+
+static void DrawButtonIcon(const ButtonIcon& icon, float x, float y, float w, float h) {
+    const float* uv = icon.uv;
+    if (!icon.cropped) {
+        QuadUV(x, y, x + w, y + h, uv[0], uv[1], uv[2], uv[3]);
+        return;
+    }
+    // Emulate clamp-to-edge on the sprite, including a mirrored or one-texel crop.
+    // Keep the interior texel centers in place at 1:1, and batch all edges in one draw.
+    const float dx = 0.5f / icon.width, dy = 0.5f / icon.height;
+    const float du = (uv[2] - uv[0]) * dx, dv = (uv[3] - uv[1]) * dy;
+    const float xs[] = {x, x + w * dx, x + w * (1 - dx), x + w};
+    const float ys[] = {y, y + h * dy, y + h * (1 - dy), y + h};
+    const float us[] = {uv[0] + du, uv[0] + du, uv[2] - du, uv[2] - du};
+    const float vs[] = {uv[1] + dv, uv[1] + dv, uv[3] - dv, uv[3] - dv};
+    Slice9UV(xs, ys, us, vs);
+}
+
 // mide el tamano NATURAL del boton (padding + icono + texto), en px de PANTALLA.
 // rw/rh = rect de referencia (para el boton de solo arte con tamano RELATIVO).
 static void MeasureButton(Button2D* b, float scale, float rw, float rh, float* w, float* h) {
     float fT = FactorText(b->sizeMode);
     float px = b->size * scale * fT;
-    w3dui::W3dTextAtlas* at = Font2DGetPx(b->source, px);
-    if (at) px = PxSnap(at, px, false);
-    float tw = (at && !b->text.empty()) ? at->TextWidth(b->text.c_str(), px) : 0.0f;
-    float icoW = 0.0f, icoH = 0.0f;
-    if (!b->icon.empty()) {
-        int iw = 0, ih = 0;
-        Texture2DGet(b->icon, &iw, &ih);
-        icoW = iw * scale; icoH = ih * scale;
-    }
+    w3dui::W3dTextAtlas* at = b->text.empty() ? NULL : Font2DGetPx(b->source, px);
+    px = at ? PxSnap(at, px, false) : 0.0f;
+    float tw = at ? at->TextWidth(b->text.c_str(), px) : 0.0f;
+    ButtonIcon icon = ResolveButtonIcon(b);
+    float icoW = icon.width * scale * fT, icoH = icon.height * scale * fT;
     float p = b->pad * scale * fT;
     float contH = (px > icoH) ? px : icoH;
     *w = p * 2.0f + icoW + ((icoW > 0.0f && tw > 0.0f) ? p : 0.0f) + tw;
     *h = p * 2.0f + contH;
     // boton de SOLO ARTE (textura de fondo, sin texto ni icono): manda su propio
     // ancho/alto (midiendo el contenido quedaria de 8px, el pad solo)
-    if (tw <= 0.0f && icoW <= 0.0f && !b->textureBackground.empty()) {
+    if (b->UsesBackgroundSize()) {
         *w = SizeByMode(b->width, b->sizeMode, scale, rw);
         *h = SizeByMode(b->height,  b->sizeMode, scale, rh);
     }
@@ -987,7 +1032,7 @@ static void DrawButton(Button2D* b, float x0, float y0, float x1, float y1,
     if (tex9 && tw9 > 0 && th9 > 0) {
         // FONDO con textura de 9 pedazos (como el slice9), tenida con el color de fondo
         QuadState(tex9, false);
-        gfx::TexFilter(false);
+        gfx::TexFilter(b->filtered);
         gfx::Color4f(cBackground[0], cBackground[1], cBackground[2], cBackground[3] * op);
         float bX = b->borderTexX, bY = b->borderTexY;
         float mX = (float)((tw9 + 1) / 2 - 1); if (mX < 1) mX = 1;
@@ -1020,26 +1065,32 @@ static void DrawButton(Button2D* b, float x0, float y0, float x1, float y1,
     // no queda pegado a la izquierda. Al tamano natural centrar == arrancar en el pad.
     float fT = FactorText(b->sizeMode);
     float p = b->pad * scale * fT;
-    int iw = 0, ih = 0;
-    unsigned texIco = b->icon.empty() ? 0 : Texture2DGet(b->icon, &iw, &ih);
-    float icoW = texIco ? iw * scale : 0.0f;
-    float icoH = texIco ? ih * scale : 0.0f;
+    ButtonIcon icon = ResolveButtonIcon(b);
+    float icoW = icon.width * scale * fT;
+    float icoH = icon.height * scale * fT;
     w3dui::W3dTextAtlas* at = b->text.empty() ? NULL : Font2DGetPx(b->source, b->size * scale * fT);
     float px = 0.0f, tw = 0.0f;
     if (at) {
         px = PxSnap(at, b->size * scale * fT, false);
         tw = at->TextWidth(b->text.c_str(), px);
     }
+    if (icon.texture) {
+        const float availableW = std::max(0.0f, x1 - x0 - 2 * p - tw - (tw > 0.0f ? p : 0.0f));
+        const float availableH = std::max(0.0f, y1 - y0 - 2 * p);
+        const float fit = std::min(1.0f, std::min(availableW / icoW, availableH / icoH));
+        icoW *= fit;
+        icoH *= fit;
+    }
     float contW = icoW + ((icoW > 0.0f && tw > 0.0f) ? p : 0.0f) + tw;
     float cx = (x0 + x1 - contW) * 0.5f;
     if (cx < x0 + p) cx = x0 + p;   // capado: nunca arranca antes del pad
-    if (texIco) {
+    if (icoW > 0.0f && icoH > 0.0f) {
         float cy = (y0 + y1 - icoH) * 0.5f;
-        QuadState(texIco, false);
-        gfx::TexFilter(false);   // los iconos pixelados, como el editor
+        QuadState(icon.texture, false);
+        gfx::TexFilter(b->filtered);
         gfx::Color4f(cText[0], cText[1], cText[2],
                      cText[3] * op);   // el icono se TINE como el texto
-        QuadUV(cx, cy, cx + icoW, cy + icoH, 0, 0, 1, 1);
+        DrawButtonIcon(icon, cx, cy, icoW, icoH);
         cx += icoW + p;
     }
     if (at) {
@@ -1154,7 +1205,7 @@ static void DrawElemRec(Object* o, float rx0, float ry0, float rw, float rh,
         }
         // boton de SOLO ARTE: mantiene el ASPECTO del archivo (un boton redondo no se
         // deforma cuando el lienzo cambia de proporcion): se ENCAJA en el rect medido
-        if (b->text.empty() && b->icon.empty() && !b->textureBackground.empty()) {
+        if (b->UsesBackgroundSize()) {
             int aw9 = 0, ah9 = 0;
             Texture2DGet(b->textureBackground, &aw9, &ah9);
             if (aw9 > 0 && ah9 > 0 && w > 0.5f && h > 0.5f) {
