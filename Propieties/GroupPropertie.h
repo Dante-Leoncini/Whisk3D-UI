@@ -58,6 +58,7 @@ class GroupPropertie {
         // esta editando, opaca encima del grupo dibujado translucido (las tarjetas de la ultima operacion al arrastrar)
         void RenderRow(int idx);
         int RowTop(int index) const;
+        int ResizeRow(PropertieBase* row) const;
         int SelectableRowAt(int localY) const;
         int  IndexOf(const PropertieBase* p) const;   // -1 = no es de este grupo
         void RenderPropertiBox();

@@ -22,14 +22,17 @@ class PropButton : public PropertieBase {
                                       // -el desplegable de una tarjeta declarada- sabe cual la llamo)
         // (animable: el selector de la "Camara activa", AnimCamActive: el rombo guarda el corte en el frame actual)
         // (con label) BOTONES CHICOS de solo icono A LA DERECHA del boton: los de un MAPA del material (numero / textura
-        // y su capa UV). 'slotsExtras' reserva el lugar de varios aunque la fila tenga menos: asi el ULTIMO (la UV) queda
+        // y su capa UV). El ULTIMO (la UV) queda
         // alineado en todas las filas. Cada uno con su accion; el click lo despacha Properties (ExtraInX)
-        Button* extras[2];
-        void (*actionExtra[2])();
+        enum { MaxExtras = 5 };
+        Button* extras[MaxExtras];
+        void (*actionExtra[MaxExtras])();
         int nExtras;
-        int slotsExtras;   // los lugares reservados a la derecha (0 = los que tiene)
+        void FireExtra(int index);
+        bool reserveKeyColumn;  // alinea la UV con filas que tienen un rombo de animacion
         int colExtras;     // donde empieza la zona de los extras (desde el borde izquierdo del renglon)
         void AddExtra(int icon, void (*newAction)(), const char* help);
+        int VisibleExtras(int end) const;
         int ExtraX(int i) const;      // donde va el extra i (desde el borde izquierdo del renglon)
         int ExtraInX(int lx) const;   // el extra en esa x (desde el borde izquierdo del renglon) o -1
         // (con label) un CUADRADITO antes del boton grande (el color base de un material, al lado de su textura)

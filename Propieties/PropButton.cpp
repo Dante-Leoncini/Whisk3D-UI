@@ -12,7 +12,8 @@ PropButton::PropButton(const std::string& Name, int Icon):
     hidden = false;
     gray = false;
     action = NULL;
-    extras[0] = extras[1] = NULL; actionExtra[0] = actionExtra[1] = NULL; nExtras = 0; slotsExtras = 0; colExtras = 0;
+    for (int i=0; i<MaxExtras; ++i) { extras[i]=NULL; actionExtra[i]=NULL; }
+    nExtras = 0; reserveKeyColumn = false; colExtras = 0;
     prefix = NULL; actionPrefix = NULL; colPrefix = 0; labelChars = 0;
     focusKb = -1;
 }
@@ -25,18 +26,28 @@ void PropButton::AddPrefix(void (*newAction)(), const char* help) {
     actionPrefix = newAction;
 }
 void PropButton::AddExtra(int icon, void (*newAction)(), const char* help) {
-    if (nExtras >= 2) return;
+    if (nExtras >= MaxExtras) return;
     Button* b = new Button("", icon, false);
     b->square = true;
     b->rowHeight = true;
     if (help) b->help = help;
     extras[nExtras] = b; actionExtra[nExtras] = newAction; nExtras++;
 }
+void PropButton::FireExtra(int index) {
+    if (gray || index < 0 || index >= nExtras || !extras[index]->visible || !actionExtra[index]) return;
+    PropButton* before = running;
+    running = this;
+    actionExtra[index]();
+    running = before;
+}
 // los extras van alineados a la DERECHA de su zona: el ultimo en el ultimo lugar (asi la UV coincide en todas las filas)
+int PropButton::VisibleExtras(int end) const {
+    int count = 0;
+    for (int i = 0; i < end; ++i) if (extras[i]->visible) ++count;
+    return count;
+}
 int PropButton::ExtraX(int i) const {
-    const int slots = slotsExtras > nExtras ? slotsExtras : nExtras;
-    const int step = (int)RowHeightGS + gapGS;
-    return colExtras + (slots - nExtras + i) * step;
+    return colExtras + VisibleExtras(i) * (RowHeightGS + gapGS);
 }
 int PropButton::ExtraInX(int lx) const {
     for (int i = 0; i < nExtras; i++) {
@@ -50,10 +61,12 @@ int PropButton::ExtraInX(int lx) const {
 // el orden VISUAL de izquierda a derecha: el cuadradito, el boton grande y los chicos (solo los visibles)
 bool PropButton::KbMove(int dir) {
     if (hidden || !withLabel) return false;
-    int order[4]; int n = 0;
+    int order[MaxExtras + 2]; int n = 0;
     if (prefix && prefix->visible && actionPrefix) order[n++] = -2;
     order[n++] = -1;
-    for (int i = 0; i < nExtras; i++) if (extras[i] && extras[i]->visible && actionExtra[i]) order[n++] = i;
+    for (int i = 0; i < nExtras; ++i) {
+        if (extras[i]->visible && actionExtra[i]) order[n++] = i;
+    }
     int pos = 0;
     for (int i = 0; i < n; i++) if (order[i] == focusKb) pos = i;
     if (order[pos] != focusKb) { for (int i = 0; i < n; i++) if (order[i] == -1) pos = i; }   // (el foco ya no existe)
@@ -75,6 +88,7 @@ PropertyType PropButton::GetType(){
 
 int PropButton::Resize(int w){
     if (hidden) return 0;
+    if (focusKb >= 0 && focusKb < nExtras && !extras[focusKb]->visible) focusKb = -1;
     if (withLabel) {   // desplegable de propiedades: flechita a la derecha + box igual a los inputs
         button->caretMenu = button->dropdown;   // (un NUMERO o un color no despliega nada: sin flechita)
         button->rowHeight = true;
@@ -83,9 +97,9 @@ int PropButton::Resize(int w){
     // iba solo en la columna de valores: con una tarjeta de valores angosta el desplegable quedaba chiquito a la
     // derecha y lo elegido no se leia ni con el panel a pantalla completa
     // animable: deja la columna del rombo de keyframe a la derecha (g_propKeyBtnCol, la publica el grupo)
-    // (las filas de los MAPAS del material, slotsExtras: siempre, asi su ultimo boton chico -la capa UV- queda en la misma
+    // (las filas de los MAPAS del material, reserveKeyColumn: siempre, asi su ultimo boton chico -la capa UV- queda en la misma
     //  columna aunque la fila no se anime, como el Normal)
-    const int key = (animProp >= 0 || slotsExtras > 0) ? g_propKeyBtnCol : 0;
+    const int key = (animProp >= 0 || reserveKeyColumn) ? g_propKeyBtnCol : 0;
     if (withLabel && inColumn) {   // como un input: el boton en la columna de valores, del ancho de sus boxes
         colButton = PropColLabel;
         colPrefix = colButton; colExtras = w - bordersGS;
@@ -98,13 +112,13 @@ int PropButton::Resize(int w){
         if (colButton > w * 55 / 100) colButton = w * 55 / 100;
         if (labelLeft && leftCol > 0) colButton = leftCol;   // (la columna de toda la tarjeta: GroupPropertie::labelsLeft)
         // los EXTRAS van a la DERECHA (sus lugares reservados), el boton grande ocupa lo del medio
-        const int slots = slotsExtras > nExtras ? slotsExtras : nExtras;
+        const int slots = VisibleExtras(nExtras);
         const int zone = slots > 0 ? slots * ((int)RowHeightGS + gapGS) : 0;
         // el boton grande nunca queda mas angosto que dos renglones: con un panel angosto el nombre se achica (con "..")
         if (prefix && prefix->visible) prefix->Resize((int)RowHeightGS);
         const int pre = (prefix && prefix->visible) ? prefix->width + gapGS : 0;
         const int maxCol = w - bordersGS - key - zone - pre - (int)RowHeightGS * 2;
-        if (colButton > maxCol && maxCol > bordersGS + gapGS * 2 + CharacterWidthGS * 4) colButton = maxCol;
+        if (colButton > maxCol) colButton = maxCol > 0 ? maxCol : 0;
         // el CUADRADITO (el color base) va pegado despues del nombre; el boton grande arranca despues de el
         colPrefix = colButton;
         colButton += pre;

@@ -12,6 +12,8 @@ class Button2D : public Element2D {
 public:
     std::string text;     // "" = boton de solo icono
     std::string icon;     // ruta de un png ("" = sin icono)
+    bool filtered;        // sampling for both the icon and the nine-slice background
+    float iconUV[4];      // normalized corners of the icon inside its atlas
     std::string source;   // "" = la fuente pixel de Whisk3D
     float size;           // alto de fuente (px de lienzo; con sizeMode ESCALADO
                           // se multiplica por la escala de pantalla, min(w,h)/480)
@@ -33,6 +35,9 @@ public:
     Button2D(Object* parent = NULL, Vector3 pos = Vector3(0,0,0))
         : Element2D(parent, "Button", pos) {
         text = "Button";
+        filtered = false;
+        iconUV[0] = iconUV[1] = 0.0f;
+        iconUV[2] = iconUV[3] = 1.0f;
         size = 11.0f;
         pad  = 4.0f;
         backgroundColor[0] = backgroundColor[1] = backgroundColor[2] = 0.19f; backgroundColor[3] = 1.0f;
@@ -42,6 +47,9 @@ public:
         palBackground = palText = palBorder = palHover = -1;
         borderTexX = borderTexY = 4.0f;
         borderScaleTex = 1.0f;
+    }
+    bool UsesBackgroundSize() const {
+        return text.empty() && icon.empty() && !textureBackground.empty();
     }
     ObjectType getType() W3D_OVERRIDE { return ObjectType::button2d; }
 };
