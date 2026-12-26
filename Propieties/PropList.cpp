@@ -267,6 +267,23 @@ std::string PropListMeshParts::ListName(int i) const {
     if (mode == 9) return (i < (int)mesh->uvGroups.size())    ? mesh->uvGroups[i]->name : std::string();
     return (i < (int)mesh->materialsGroup.size())             ? mesh->materialsGroup[i].name : std::string();
 }
+void PropListMeshParts::SelectBoneRows(int row, bool toggle, bool range) {
+    if (!arm || row < 0 || row >= (int)arm->bones.size()) return;
+    const int anchor = arm->activeBone >= 0 ? arm->activeBone : row;
+    const bool add = !toggle || range || !arm->bones[row].select;
+    for (size_t i = 0; i < arm->bones.size(); ++i) {
+        W3dBone& b = arm->bones[i];
+        const bool hit = (int)i == row || (range && (int)i >= std::min(anchor,row) && (int)i <= std::max(anchor,row));
+        if (hit || (!range && !toggle)) {
+            b.select = b.selHead = b.selTail = hit && add;
+            b.activeTip = 0;
+        }
+    }
+    arm->activeBone = add ? row : -1;
+    if (!add) for (size_t i=0; i<arm->bones.size(); ++i) if (arm->bones[i].select) { arm->activeBone=(int)i; break; }
+    selectIndex = arm->activeBone;
+}
+
 void PropListMeshParts::ListSelect(int i) {
     selectIndex = i;
     if (mode == 17) { if (LayerTexRowSelect) LayerTexRowSelect(i); return; }
@@ -278,8 +295,7 @@ void PropListMeshParts::ListSelect(int i) {
     if (mode == 5) { if (arm){ arm->activeAnim = i;                              // clip: activo + sincroniza la seleccion
                                if (OnSelectAnimClip) OnSelectAnimClip(arm, i); } return; } // app-wide (timeline + Start/End)
     if (mode == 7) { if (mesh && OnSelectAnimVertex) OnSelectAnimVertex(mesh, i); return; } // anim del objeto -> timeline
-    if (mode == 6) { if (arm){ for (size_t b=0;b<arm->bones.size();b++) arm->bones[b].select = false;  // hueso: activo + select
-                               if (i>=0 && i<(int)arm->bones.size()){ arm->bones[i].select = true; arm->activeBone = i; } } return; }
+    if (mode == 6) { SelectBoneRows(i, false, false); return; }
     if (mode == 8) { if (mesh){ // hueso 2D: activo + hueso ENTERO seleccionado (ambas puntas, como el click de cuerpo)
                                for (size_t b=0;b<mesh->Arm2DBones().size();b++){ W3dBone2D& hb = mesh->Arm2DBones()[b];
                                    hb.select = false; hb.selHead = false; hb.selTail = false; }
@@ -430,7 +446,7 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
             w3dEngine::Translatef(0, first * rowH - pos, 0);
         }
         for (int i = first; i < end && i < n; ++i){
-            if (selectIndex == i){
+            if (selectIndex == i || (mode == 6 && arm && arm->bones[i].select)){
                 SetColorID(ColorID::accent, 1.0f);
             } else if (hoverRow == i) {
                 SetColorID(ColorID::white, 1.0f);   // (el puntero encima: en blanco)
@@ -585,7 +601,7 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 SetColorID(selectIndex == i ? ColorID::accent : ColorID::grayUI, 1.0f);
             }
 
-            if (selectIndex == i || hoverRow == i){
+            if (selectIndex == i || hoverRow == i || (mode == 6 && arm && arm->bones[i].select)){
                 SetColorID(ColorID::grayUI, 1.0f);
             }
             w3dEngine::Translatef(0, RowHeightGS + gapGS, 0);

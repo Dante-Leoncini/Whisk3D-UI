@@ -143,6 +143,7 @@ class PropListMeshParts : public PropList {
         virtual std::string ListName(int i) const; // nombre del item i
         virtual void        ListSelect(int i);     // setea el ACTIVO (selectIndex + activo de la malla) + re-bake
 
+        void SelectBoneRows(int row, bool toggle, bool range);
         void button_up() W3D_OVERRIDE;
         void button_down() W3D_OVERRIDE;
         void button_left() W3D_OVERRIDE;

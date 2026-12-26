@@ -7,6 +7,7 @@ std::string unicodeCheck = CheckboxCheck();
 PropBool::PropBool(const std::string& Name):
     PropertieBase(Name){
     // (eran inicializadores de clase: C++03)
+    mixed = false;
     value = NULL;
     onChange = NULL;
 };
@@ -50,7 +51,8 @@ void PropBool::RenderPropertiValue(Card* propertiBox){
         // borde izq que el box (width-PropColLabel-cb-bordersGS), corrido el borderGS del origen.
         float dx = (float)(width - PropColLabel - cb - bordersGS - borderGS - KeyCol(this));
         w3dEngine::Translatef(dx, 0, 0);
-        if (*value) RenderBitmapText(unicodeCheck, textAlign::center, cb);
+        if (mixed) RenderBitmapText("-", textAlign::center, cb);
+        else if (*value) RenderBitmapText(unicodeCheck, textAlign::center, cb);
         w3dEngine::Translatef(-dx, RowHeightGS + gapGS, 0);
     }
 }
@@ -77,7 +79,7 @@ void PropBool::RenderPropertiLabel(Card* propertiBox){
 
 void PropBool::Set(bool v) {
     if (!value) return;
-    if (onBeforeChange && *value != v) onBeforeChange(this);
+    if (onBeforeChange && (mixed || *value != v)) onBeforeChange(this);
     *value = v;
     if (onChange) onChange();
 }
