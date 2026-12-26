@@ -37,6 +37,13 @@ class PropFloat : public PropertieBase {
         bool arrows;                // dibuja < > clickeables a los lados
         bool mixed;                 // VARIOS valores distintos (una seleccion multiple): se muestra "-". Editarlo
                                     // pone el valor nuevo en todos (lo hace el onChange de quien lo usa)
+        // DESLIZADOR (como los factores de Blender / los sliders de expresiones de VRoid): con rango, la caja se llena en
+        // proporcion al valor; arrastrar acompania al mouse (rango / ancho de la caja por pixel), la rueda sobre la caja y
+        // la flecha mantenida lo mueven, Shift = fino, Backspace = valor por defecto (defaultValue). Se pide con slider=true.
+        bool  slider;
+        float sliderPx;             // ancho (px) de la caja en el ultimo dibujo: lo usa el arrastre
+        float defaultValue;         // al que vuelve Backspace sobre la fila
+        Card* fillBox;
         // una LISTA DE OPCIONES (con 'entero'): el valor es el indice y se muestra su nombre (en ingles: se traduce con
         // W3dMenuTranslate). Asi un "elegir uno" (Width Type: Offset / Width / Depth...) usa las mismas flechas < >
         const char* const* options;
