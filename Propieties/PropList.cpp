@@ -661,6 +661,7 @@ int PropListMeshParts::Resize(int w){
     if (hidden || (ListCount() == 0 && !showEmpty)){ listBox->Resize(w - bordersGS, 0); return 0; }
     int newHeight = bordersGS;
     // los modos uvmaps/colors/anim siguen el ACTIVO de su fuente (selectIndex refleja uvActiveMap/activeColor/etc)
+    const int previousSelection = selectIndex;
     if (mesh && mode == 1) selectIndex = mesh->uvActiveMap;
     else if (mesh && mode == 2) selectIndex = mesh->activeColor;
     else if (mesh && mode == 4) selectIndex = mesh->activeGroup;
@@ -678,6 +679,7 @@ int PropListMeshParts::Resize(int w){
     else if (mode == 13) selectIndex = MixActiveRow ? MixActiveRow() : -1;
     else if (mode == 17) selectIndex = LayerTexActiveRow ? LayerTexActiveRow() : -1;
     else if (mode == 18) selectIndex = LayerMatActiveRow ? LayerMatActiveRow() : -1;
+    if ((mode == 4 || mode == 6) && selectIndex >= 0 && selectIndex != previousSelection) FitWindow();
     {
         // VENTANA de RowsHeight() renglones (el resto scrollea; si sobran, quedan en blanco)
         int n = ListCount();
