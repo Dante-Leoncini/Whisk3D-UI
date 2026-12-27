@@ -88,6 +88,7 @@ class PropListMeshParts : public PropList {
         bool (*opReadOnly)();   // true = ahora no se puede tocar (una libreria): sin tacho ni arrastre
         void (*opChange)();     // != NULL: cada fila lleva una FLECHA (a la izquierda del tacho) que abre un menu para
                                    // cambiar lo que tiene (las capas de material: elegir otro material)
+        virtual int FixedRows() const { return 0; } // protected items at the start of a collection
         int minItems;              // con esta cantidad (o menos) no se borra: el tacho no esta (mesh parts: 1)
         int maxItems;              // limite para agregar elementos (-1 = sin limite)
         struct Extra { const char* text; void (*action)(); int icon; bool onlyEdit; };

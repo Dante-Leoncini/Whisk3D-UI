@@ -95,9 +95,10 @@ bool PropListMeshParts::SideEnabled(int k) const {
     if (k == 3) return opAdd && !(opReadOnly && opReadOnly()) && (maxItems < 0 || ListCount() < maxItems);
     const int n = ListCount();
     if (n <= 0 || selectIndex < 0 || selectIndex >= n) return false;
+    if (selectIndex < FixedRows()) return false;
     if (k == 4) return opDelete && n > minItems && !(opReadOnly && opReadOnly());
     const bool moves = Reordenable();
-    if (k == 0) return moves && selectIndex > 0;
+    if (k == 0) return moves && selectIndex > FixedRows();
     if (k == 1) return moves && selectIndex < n - 1;
     return true;
 }
