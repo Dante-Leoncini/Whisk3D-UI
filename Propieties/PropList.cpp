@@ -1,3 +1,4 @@
+#include "WhiskUI/draw/MeshModifierIcon.h"
 #include "PropList.h"
 #include "w3dGraphics.h"
 #include "objects/Armature.h"                 // modo 5: clips de animacion del esqueleto
@@ -380,11 +381,12 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
         const int height = RowsHeight();
         int visible = n < height ? n : height;
         static std::vector<int> partFaces;
+        static std::vector<char> occupiedParts;
         static unsigned countedMesh = 0, countedGeometry = 0;
         static size_t countedLocalFaces = 0;
         if (mode == 0 && mesh && (countedMesh != mesh->serial || countedGeometry != mesh->skinGeomVersion ||
                                  countedLocalFaces != mesh->faces3d.size() || partFaces.size() != (size_t)n)) {
-            W3dMeshPartFaceCounts(mesh, partFaces);
+            W3dMeshPartFaceCounts(mesh, partFaces, &occupiedParts);
             countedMesh = mesh->serial;
             countedGeometry = mesh->skinGeomVersion;
             countedLocalFaces = mesh->faces3d.size();
@@ -557,13 +559,20 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 w3dEngine::Translatef((GLfloat)iconWidth, 0, 0);
                 RenderBitmapText(ListName(i), textAlign::left, (std::max)(0, textRight - iconWidth));
                 w3dEngine::PopMatrix();
+            } else if (mode==3 && mesh && mesh->modifiers[i]) {
+                const int icon=MeshModifierIcon(mesh->modifiers[i]->type);
+                w3dEngine::PushMatrix();
+                W3dDrawStrip4(IconMesh,IconsUV[icon]->uvs);
+                w3dEngine::Translatef((GLfloat)(IconSizeGS+gapGS),0,0);
+                RenderBitmapText(ListName(i),textAlign::left,std::max(0,textRight-wTrash-(int)IconSizeGS-gapGS));
+                w3dEngine::PopMatrix();
             } else if (mode == 0 && mesh && i < (int)partFaces.size()) {
                 const int faces = partFaces[i];
                 char count[24] = "-";
                 if (faces >= 0) snprintf(count, sizeof count, "%d", faces);
                 const int right = textRight - gapGS;
                 const int countWidth = (int)std::char_traits<char>::length(count) * CharacterWidthGS;
-                if (!faces) w3dEngine::Color4f(1.0f, 0.28f, 0.30f, 1.0f);
+                if (!occupiedParts[i]) w3dEngine::Color4f(1.0f, 0.28f, 0.30f, 1.0f);
                 RenderBitmapText(ListName(i), textAlign::left, std::max(0, right - countWidth - gapGS));
                 w3dEngine::PushMatrix();
                 w3dEngine::Translatef((GLfloat)right, 0, 0);
