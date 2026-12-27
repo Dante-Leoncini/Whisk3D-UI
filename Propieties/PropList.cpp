@@ -567,17 +567,23 @@ void PropListMeshParts::RenderPropertiLabel(Card* propertiBox){
                 w3dEngine::Translatef((GLfloat)(IconSizeGS+gapGS),0,0);
                 RenderBitmapText(ListName(i),textAlign::left,std::max(0,textRight-wTrash-(int)IconSizeGS-gapGS));
                 w3dEngine::PopMatrix();
-            } else if (mode == 0 && mesh && i < (int)partFaces.size()) {
-                const int faces = partFaces[i];
-                char count[24] = "-";
-                if (faces >= 0) snprintf(count, sizeof count, "%d", faces);
+            } else if (mesh && ((mode == 0 && i < (int)partFaces.size()) || (mode == 20 && i > 0))) {
+                char value[24] = "-";
+                if (mode == 20) {
+                    // La fila 0 es la forma original. Los pesos empiezan en la fila 1.
+                    const size_t key = (size_t)(i - 1);
+                    const float weight = key < mesh->shapeWeights.size() ? mesh->shapeWeights[key] : 0.0f;
+                    snprintf(value, sizeof value, "%.4g%%", 100.0 * weight);
+                } else {
+                    if (partFaces[i] >= 0) snprintf(value, sizeof value, "%d", partFaces[i]);
+                    if (!occupiedParts[i]) w3dEngine::Color4f(1.0f, 0.28f, 0.30f, 1.0f);
+                }
                 const int right = textRight - gapGS;
-                const int countWidth = (int)std::char_traits<char>::length(count) * CharacterWidthGS;
-                if (!occupiedParts[i]) w3dEngine::Color4f(1.0f, 0.28f, 0.30f, 1.0f);
-                RenderBitmapText(ListName(i), textAlign::left, std::max(0, right - countWidth - gapGS));
+                const int valueWidth = (int)std::char_traits<char>::length(value) * CharacterWidthGS;
+                RenderBitmapText(ListName(i), textAlign::left, std::max(0, right - valueWidth - gapGS));
                 w3dEngine::PushMatrix();
                 w3dEngine::Translatef((GLfloat)right, 0, 0);
-                RenderBitmapText(count, textAlign::right, countWidth);
+                RenderBitmapText(value, textAlign::right, std::min(right, valueWidth));
                 w3dEngine::PopMatrix();
                 SetColorID(ColorID::grayUI, 1.0f);
             } else RenderBitmapText(ListName(i), textAlign::left, textRight - wTrash);
