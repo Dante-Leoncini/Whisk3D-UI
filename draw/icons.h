@@ -147,14 +147,14 @@ struct IconType {
         move,
         scale,
         rotate,
-        autoMerge, extrude, screw
+        autoMerge, extrude, screw, moreOptions, textLetter
     };
     Enum v;
     IconType(Enum e) : v(e) {}
     operator Enum() const { return v; }
 };
 
-const size_t ICON_TOTAL = (size_t)IconType::screw + 1;
+const size_t ICON_TOTAL = (size_t)IconType::textLetter + 1;
 
 struct IconRect {
     int x, y, w, h;

@@ -100,6 +100,7 @@ static w3dui::W3dTextAtlas* LoadDefault() {
     // puede traer otro tamano y en GLES1.1 un NPOT es una caja negra (ver arriba)
     int tw = NextPot(w), th = NextPot(h);
     w3dui::W3dTextAtlas* at = new w3dui::W3dTextAtlas();
+    at->imagePath = path;
     at->fontPx = W3dFont_GlyphH; at->atlasW = tw; at->atlasH = th;
     at->pixelPerfect = true;   // grilla pixel: solo multiplos enteros (nitida como el editor)
     at->ascent = W3dFont_GlyphH; at->lineH = W3dFont_LineH;
@@ -136,7 +137,7 @@ static w3dui::W3dTextAtlas* LoadDefault() {
 // baseline: se corrige sumando el ascent).
 // FPX = el alto al que se hornea. 64 es el atlas de siempre (se escala libre); uno MENOR es el de un tamano de PANTALLA
 // (Font2DGetPx): la hoja mas chica en la que entran los glifos, y se dibuja 1:1 en pixel entero (pixelPerfect)
-static w3dui::W3dTextAtlas* BakeTTF(const std::string& path, int FPX = 64) {
+static w3dui::W3dTextAtlas* BakeTTF(const std::string& path, int FPX = 64, std::vector<unsigned char>* pixels = NULL) {
     std::vector<unsigned char> ttf;
     if (!w3dFileSystem::ReadFileBytes(path, ttf) || ttf.empty()) {
         w3dLogfE("Fuente2D: no pude leer %s", path.c_str());
@@ -210,6 +211,7 @@ static w3dui::W3dTextAtlas* BakeTTF(const std::string& path, int FPX = 64) {
         unsigned char v = gray[i];
         rgba[i*4+0] = v; rgba[i*4+1] = v; rgba[i*4+2] = v; rgba[i*4+3] = v;
     }
+    if (pixels) { pixels->swap(rgba); return at; }
     at->tex = gfx::UploadRGBA(&rgba[0], AT, AT, true);
     if (!at->tex) { delete at; return NULL; }
     gfx::BindTexture(at->tex); gfx::TexFilter(true); gfx::TexWrap(false);
@@ -339,6 +341,7 @@ static w3dui::W3dTextAtlas* LoadBitmapJson(const std::string& path) {
     // PNG ya ES POT (1024): tw/th quedan iguales y las UV absolutas del json valen.
     int tw = NextPot(w), th = NextPot(h);
     w3dui::W3dTextAtlas* at = new w3dui::W3dTextAtlas();
+    at->imagePath = pngPath;
     at->atlasW = tw; at->atlasH = th;
     at->fontPx = lineHeight; at->ascent = lineHeight; at->lineH = lineHeight;
     // pixel-art: multiplos enteros + pen entero (como la default). "pixel_perfect": false en el json la deja
@@ -514,3 +517,5 @@ bool Font2DThumb(const std::string& ttfPath, int maxPx,
     *outRGBA = rgba; *outW = W; *outH = H;
     return true;
 }
+
+#include "WorldText.inl"

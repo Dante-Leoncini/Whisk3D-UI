@@ -1,3 +1,4 @@
+#include "objects/Materials.h"
 #include "w3dGraphics.h"
 #include "objects/W3dStrip.h"
 #include "objects/W3dVideoModifiers.h"
@@ -315,6 +316,19 @@ static void WriteElement(FILE* f, Object* o, int ind, const std::string& base) {
     }
     if (o->getType() == ObjectType::text2d) {
         Text2D* t = (Text2D*)o;
+        if(t->material) FieldS(f,i2,"worldMaterial",t->material->name);
+        if(!t->outlineFallback.empty()) FieldS(f,i2,"outlineFont",PathToSave(t->outlineFallback,base));
+        FieldB(f, i2, "solid", t->solid);
+        FieldB(f, i2, "bold", t->bold);
+        FieldB(f, i2, "italic", t->italic);
+        FieldF(f, i2, "depth", t->depth);
+        FieldF(f, i2, "resolution", t->resolution);
+        FieldF(f, i2, "renderResolution", t->renderResolution);
+        FieldF(f, i2, "spacing", t->spacing);
+        FieldF(f, i2, "lineSpacing", t->lineSpacing);
+        Indent(f,i2); fputs("\"textValues\": [",f);
+        for(size_t i=0;i<t->textValues.size();++i) { if(i) fputs(",",f); JsonEscape(f,t->textValues[i]); }
+        fputs("],\n",f);
         FieldS(f, i2, "text", t->text);
         FieldF(f, i2, "size", t->size);
         FieldI(f, i2, "alignX", t->alignH);          // 0 izq, 1 centro, 2 der
@@ -604,6 +618,18 @@ static void LoadElement(JVal* j, Object* parent, const std::string& base) {
     Element2D* e = NULL;
     if (type == "text") {
         Text2D* t = new Text2D(parent, pos);
+        t->outlineFallback=PathOnLoad(JS(j,"outlineFont",""),base);
+        {const std::string name=JS(j,"worldMaterial",""); if(!name.empty()) t->material=FindMaterialByName(name);}
+        t->solid = JB(j,"solid",t->solid);
+        t->bold = JB(j,"bold",t->bold);
+        t->italic = JB(j,"italic",t->italic);
+        t->depth = JF(j,"depth",t->depth);
+        t->resolution = JF(j,"resolution",t->resolution);
+        t->renderResolution = JF(j,"renderResolution",t->renderResolution);
+        t->spacing = JF(j,"spacing",t->spacing);
+        t->lineSpacing = JF(j,"lineSpacing",t->lineSpacing);
+        JVal* values=JChild(j,"textValues",5);
+        if(values) for(size_t i=0;i<values->list.size();++i) t->textValues.push_back(values->list[i]->str);
         t->text = JS(j, "text", t->text);
         t->size = JF(j, "size", t->size);
         t->alignH = JI(j, "alignX", t->alignH);

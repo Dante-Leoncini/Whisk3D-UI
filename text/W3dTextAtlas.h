@@ -34,6 +34,7 @@ struct W3dAtlasGlyph {
 };
 
 struct W3dTextAtlas {
+    std::string imagePath; // source of a bitmap atlas, for conversion to an editable mesh
     unsigned tex; int atlasW, atlasH, fontPx, lineH, ascent;
     int mix;   // modo de mezcla (default: premultiplicado -> texto de cualquier color + sombras)
     bool pixelPerfect; // fuente PIXEL (NEAREST): dibujar SOLO a multiplos enteros y pen entero
@@ -161,7 +162,7 @@ struct W3dTextAtlas {
     // texto uniforme. x,y = pen (y = cima del ascender). Devuelve el ancho dibujado. Llama Begin() antes.
     // UN draw por cadena: los glifos se juntan en un buffer (antes era un draw -y dos punteros- por LETRA: un
     // "Score: 12345" eran 33 llamadas al driver, ahora 4)
-    float DrawText(const char* s, float x, float y, float px, float r, float g, float b, float a) const {
+    float DrawText(const char* s, float x, float y, float px, float r, float g, float b, float a, float spacing=1, bool italic=false, bool bold=false) const {
         if (!s) return 0;
         const float x0 = x, sc = px / (float)fontPx;
         static std::vector<float> V, UV;   // (reusados: sin allocs despues del primer texto largo)
@@ -171,11 +172,14 @@ struct W3dTextAtlas {
             if (!gl) continue;
             if (gl->w > 0 && gl->h > 0) {
                 const float gx0 = x + gl->xoff * sc, gy0 = y + gl->yoff * sc, gx1 = gx0 + gl->w * sc, gy1 = gy0 + gl->h * sc;
-                const float v[18]  = { gx0,gy0,0, gx1,gy0,0, gx1,gy1,0,  gx0,gy0,0, gx1,gy1,0, gx0,gy1,0 };
+                float v[18]  = { gx0,gy0,0, gx1,gy0,0, gx1,gy1,0,  gx0,gy0,0, gx1,gy1,0, gx0,gy1,0 };
                 const float uv[12] = { gl->u0,gl->v0, gl->u1,gl->v0, gl->u1,gl->v1,  gl->u0,gl->v0, gl->u1,gl->v1, gl->u0,gl->v1 };
+                if (italic) for(int i=0;i<18;i+=3) v[i]+=(y+ascent*sc-v[i+1])*0.2f;
                 V.insert(V.end(), v, v + 18); UV.insert(UV.end(), uv, uv + 12);
+                if (bold) { for(int i=0;i<18;i+=3) v[i]+=px*0.035f;
+                    V.insert(V.end(),v,v+18); UV.insert(UV.end(),uv,uv+12); }
             }
-            x += gl->advance * sc;
+            x += gl->advance * sc * spacing;
         }
         if (!V.empty()) {
             gfx::VertexPointer3f(0, &V[0]); gfx::TexCoordPointer2f(0, &UV[0]);

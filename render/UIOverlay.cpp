@@ -1,3 +1,4 @@
+#include "WhiskUI/io/TextCarets.h"
 #include "objects/W3dStrip.h"
 #include "objects/W3dVideoModifiers.h"
 #include "animation/Animation.h"
@@ -103,7 +104,7 @@ void UI2D_CanvasSize(float* w, float* h) {
 bool UI2D_IsElement2D(Object* o) {
     if (!o) return false;
     ObjectType t = o->getType();
-    return t == ObjectType::text2d || t == ObjectType::image2d ||
+    return (t == ObjectType::text2d && static_cast<Text2D*>(o)->InCanvas()) || t == ObjectType::image2d ||
            t == ObjectType::rect2d  || t == ObjectType::cont2d ||
            t == ObjectType::slice9  || t == ObjectType::button2d ||
            t == ObjectType::expand2d || t == ObjectType::video2d;
@@ -880,6 +881,7 @@ struct BuiltText {
     unsigned serial;
     const void* at;
     std::string txt;
+    float spacing,lineSpacing;
     float pxRequest, rw, rh;
     int lines;
     bool fits;
@@ -894,7 +896,7 @@ std::map<const Text2D*, BuiltText> gBuilt;
 // dibuja el bloque de TEXTO (con lineas y auto-ajuste) centrado en su ancla; devuelve
 // el rect ocupado en outB[4]. rw/rh = area de referencia (para partir lineas y auto-tam).
 static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
-                               float scale, float op, float* outB, bool draw) {
+                               float scale, float op, float* outB, bool draw, std::vector<TextCaret>* stops = NULL) {
     outB[0] = sx; outB[1] = sy; outB[2] = sx; outB[3] = sy;
     const float pxRequest = t->size * scale * FactorText(t->sizeMode);
     w3dui::W3dTextAtlas* at = Text2DFont(t, pxRequest);
@@ -902,20 +904,23 @@ static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
     // cambio), o el numero formateado
     std::string number;
     const std::string& txt = (t->type == 0) ? t->text : (number = TextByType(t));
-    if (!at || txt.empty()) return;
+    if (!at || (txt.empty() && !stops)) return;
     const bool fits = t->autoSize && rw > 4.0f && rh > 4.0f;
     if (gBuilt.size() > 1024) gBuilt.clear();   // (los de elementos que ya no existen)
     BuiltText& A = gBuilt[t];
     if (A.serial != t->serial || A.at != at || A.pxRequest != pxRequest || A.rw != rw || A.rh != rh ||
-        A.lines != t->lines || A.fits != fits || A.txt != txt) {
-        float pxA = fits ? PxThatEnters(at, txt, t->lines, rw, rh) : pxRequest;   // ajustar el tamano al area
+        A.spacing != t->spacing || A.lineSpacing != t->lineSpacing || A.lines != t->lines || A.fits != fits || A.txt != txt) {
+        A.spacing=t->spacing; A.lineSpacing=t->lineSpacing;
+        const float width=rw/std::max(0.001f,t->spacing);
+        const float height=rh/std::max(0.001f,t->lineSpacing);
+        float pxA = fits ? PxThatEnters(at, txt, t->lines, width, height) : pxRequest;   // ajustar el tamano al area
         // fuente PIXEL: snap al multiplo entero LOGICO (la vista escala suave encima)
         pxA = PxSnap(at, pxA, t->autoSize);
-        SplitLines(at, txt, pxA, (t->lines != 0) ? rw : 1e9f, t->lines, A.lin);
+        SplitLines(at, txt, pxA, (t->lines != 0) ? width : 1e9f, t->lines, A.lin);
         A.widths.resize(A.lin.size());
         A.maxW = 0.0f;
         for (size_t i = 0; i < A.lin.size(); i++) {
-            A.widths[i] = at->TextWidth(A.lin[i].c_str(), pxA);
+            A.widths[i] = at->TextWidth(A.lin[i].c_str(), pxA)*t->spacing;
             if (A.widths[i] > A.maxW) A.maxW = A.widths[i];
         }
         A.serial = t->serial; A.at = at; A.txt = txt; A.pxRequest = pxRequest; A.rw = rw; A.rh = rh;
@@ -925,8 +930,8 @@ static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
     const std::vector<std::string>& lin = A.lin;
     const std::vector<float>& widths = A.widths;
     const float maxW = A.maxW;
-    float lh = at->LineHeight(px);
-    float bh = lh * lin.size();
+    float lh = at->LineHeight(px)*t->lineSpacing;
+    float bh = at->LineHeight(px)+(lin.size()-1)*lh;
     // el BLOQUE se acomoda alrededor del ancla con align X/Y; cada linea se alinea igual
     float ty = sy;
     if (t->alignV == 1) ty -= bh * 0.5f; else if (t->alignV == 2) ty -= bh;
@@ -940,16 +945,38 @@ static void DrawTextBlock(Text2D* t, float sx, float sy, float rw, float rh,
         bx = (float)(int)(bx + (bx >= 0 ? 0.5f : -0.5f));
     }
     outB[0] = bx; outB[1] = ty; outB[2] = bx + maxW; outB[3] = ty + bh;
-    if (!draw) return;
+    if (!draw && !stops) return;
+    size_t offset = 0;
     const float* tc = ResolvedColor(t, t->palColor, t->color);
-    at->Begin();
+    if(draw) at->Begin();
     for (size_t i = 0; i < lin.size(); i++) {
         float tx = sx;
         if (t->alignH == 1) tx -= widths[i] * 0.5f; else if (t->alignH == 2) tx -= widths[i];
         if (at->pixelPerfect) tx = (float)(int)(tx + (tx >= 0 ? 0.5f : -0.5f));
-        at->DrawText(lin[i].c_str(), tx, ty + lh * i, px,
-                     tc[0], tc[1], tc[2], tc[3] * op);
+        if(stops) {
+            const size_t found=txt.find(lin[i],offset);
+            if(found!=std::string::npos) offset=found;
+            const char* start=lin[i].c_str();
+            const char* c=start;
+            float pen=tx;
+            for(;;) {
+                stops->push_back(TextCaret(offset+(c-start),(unsigned)i,pen,ty+lh*i,at->LineHeight(px)));
+                if(!*c) break;
+                const w3dui::W3dAtlasGlyph* g=at->Glyph(w3dui::W3dTextAtlas::NextCp(c));
+                if(g) pen+=g->advance*(px/at->fontPx)*t->spacing;
+            }
+            offset+=lin[i].size();
+            if(offset<txt.size() && txt[offset]=='\n') ++offset;
+        }
+        if(draw) at->DrawText(lin[i].c_str(), tx, ty + lh * i, px,
+                     tc[0], tc[1], tc[2], tc[3] * op,t->spacing,t->italic,t->bold);
     }
+}
+
+void CanvasTextCarets(Text2D& text, const UI2DPos& pos, float zoom, std::vector<TextCaret>& result) {
+    result.clear();
+    float bounds[4];
+    DrawTextBlock(&text,pos.sx,pos.sy,pos.refW,pos.refH,zoom*UI2D_ScaleGlobalOf(&text),1,bounds,false,&result);
 }
 
 // Snap atlas bounds to source pixels so measurement and sampling use the same sprite.

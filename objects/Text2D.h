@@ -1,11 +1,15 @@
 #ifndef TEXT2_D_H
 #define TEXT2_D_H
 #include "WhiskUI/objects/Element2D.h"
+#include "animation/Animation.h"
 
 // =====================================================================
-//  Text2D — un elemento de TEXTO de una interfaz 2D. Vive dentro de
-//  un UI (o de otro elemento); se edita en el viewport Editor 2D.
+//  Text uses the canvas layout under a UI. In world space the same node
+//  supplies a bitmap surface or an extruded outline mesh.
 // =====================================================================
+class Mesh;
+class Material;
+struct WorldTextCache;
 class Text2D : public Element2D {
 public:
     std::string text;    // lo que dice ("Texto" por defecto)
@@ -31,8 +35,45 @@ public:
     int   lines;
     bool  autoSize;        // ajustar el tamano de fuente al area disponible
 
+    std::string outlineFallback;
+    static std::string DefaultFontFolder();
+    std::string OutlinePath() const;
+    bool solid, bold, italic;
+    float depth, resolution, renderResolution, spacing, lineSpacing;
+    Material* material;
+    std::vector<std::string> textValues; // stable indices for discrete text keyframes
+    int TextIndex(const std::string& value, bool add) {
+        for(size_t i=0;i<textValues.size();++i) if(textValues[i]==value) return (int)i;
+        if(!add) return -1;
+        textValues.push_back(value); return (int)textValues.size()-1;
+    }
+    const std::string* TextForKey(float index) const {
+        return index >= 0 && index < (float)textValues.size() && index == (size_t)index
+            ? &textValues[(size_t)index] : NULL;
+    }
+    void ApplyTextKey(const AnimProperty& channel, float frame) {
+        if (const std::string* value = TextForKey(channel.EvalF(frame, -1.0f))) text = *value;
+    }
+    WorldTextCache* worldCache;
+    bool InCanvas() const {
+        for (Object* p = Parent; p; p = p->Parent)
+            if (p->getType() == ObjectType::ui) return true;
+        return false;
+    }
+    bool DrawsSomething() W3D_OVERRIDE { return !InCanvas(); }
+    void RenderObject() W3D_OVERRIDE;
+    Vector3 PointFocus() const W3D_OVERRIDE;
+    float FocusRadius() const W3D_OVERRIDE;
+    Mesh* Geometry(bool finalRender);
+    bool BuildTextMesh(Mesh* out, bool finalRender);
+    bool SpritePixels(std::vector<unsigned char>& pixels, int& w, int& h);
+    void CopyText(const Text2D& from);
+    ~Text2D();
     Text2D(Object* parent = NULL, Vector3 pos = Vector3(0,0,0))
         : Element2D(parent, "Text", pos) {
+        solid = bold = italic = false;
+        depth = 0.12f; resolution = 3; renderResolution = 8;
+        spacing = lineSpacing = 1; material = NULL; worldCache = NULL;
         text = "Text";
         size = 64.0f;
         alignH = 1; alignV = 1;   // centrado: lo natural para armar un HUD
